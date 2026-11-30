@@ -119,7 +119,7 @@ public class GrupoService {
             throw new GrupoNoEncontradoException(grupoId);
         }
 
-        return miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId)).map(MiembroDTO::from).
-                orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
+        return miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId)).map(MiembroDTO::from)
+                .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
     }
 }
