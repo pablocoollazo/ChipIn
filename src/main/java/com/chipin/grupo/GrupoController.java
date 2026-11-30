@@ -1,5 +1,6 @@
 package com.chipin.grupo;
 
+import com.chipin.auth.UsuarioActual;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NullMarked;
@@ -35,8 +36,9 @@ public class GrupoController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE
     )
-    public ResponseEntity<GrupoDTO> create(@RequestBody @Valid GrupoDTO grupo) throws UsuarioNoEncontradoException {
-        GrupoDTO grupoCreado = grupoService.create(grupo);
+    public ResponseEntity<GrupoDTO> create(@RequestBody @Valid GrupoDTO grupo, @UsuarioActual Long usuarioId)
+            throws UsuarioNoEncontradoException {
+        GrupoDTO grupoCreado = grupoService.create(grupo, usuarioId);
         // MvcUriComponentsBuilder usa fromMethodName para buscar en GrupoController el metodo get para crear su URL.
         // Además, rellena el 1er parámetro (el id) con el id proporcionado
         return ResponseEntity.created(MvcUriComponentsBuilder.

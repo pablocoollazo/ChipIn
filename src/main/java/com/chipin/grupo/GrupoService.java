@@ -62,8 +62,8 @@ public class GrupoService {
 
     // Función para la creación del grupo
     @Transactional(rollbackFor = Exception.class)
-    public GrupoDTO create(GrupoDTO dto) throws UsuarioNoEncontradoException {
-        Usuario creador = buscarUsuario(dto.creadorId());
+    public GrupoDTO create(GrupoDTO dto, Long creadorId) throws UsuarioNoEncontradoException {
+        Usuario creador = buscarUsuario(creadorId);
 
         Grupo grupo = new Grupo();
         grupo.setNombre(dto.nombre());
