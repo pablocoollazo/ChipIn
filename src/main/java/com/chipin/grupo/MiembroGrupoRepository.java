@@ -14,4 +14,6 @@ public interface MiembroGrupoRepository extends JpaRepository<MiembroGrupo, Miem
     List<MiembroGrupo> findByGrupoId(Long grupoId);
 
     void deleteByUsuarioId(Long usuarioId);
+
+    boolean existsByGrupoIdAndUsuarioId(Long grupoId, Long usuarioId);
 }
