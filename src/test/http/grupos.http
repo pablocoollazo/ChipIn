@@ -125,3 +125,19 @@ Authorization: {{token}}
 ### Grupos de un usuario inexistente (404)
 GET http://localhost:8080/usuarios/999/grupos
 Authorization: {{token}}
+
+### Ver un grupo del que no eres miembro (403)
+GET http://localhost:8080/grupos/{{grupoId}}
+Authorization: {{tokenJane}}
+
+### Ver los miembros de un grupo del que no eres miembro (403)
+GET http://localhost:8080/grupos/{{grupoId}}/miembros
+Authorization: {{tokenJane}}
+
+### Ver un miembro de un grupo del que no eres miembro (403)
+GET http://localhost:8080/grupos/{{grupoId}}/miembros/1
+Authorization: {{tokenJane}}
+
+### Grupo inexistente sigue siendo 404 aunque no seas miembro
+GET http://localhost:8080/grupos/999
+Authorization: {{tokenJane}}

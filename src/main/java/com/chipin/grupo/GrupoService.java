@@ -55,12 +55,25 @@ public class GrupoService {
         return codigo;
     }
 
+    // Función que comprueba si el usuario que hace la petición es miembro o no
+    private void comprobarMiembro(Long grupoId, Long usuarioActual) throws SinPermisoException {
+        if(!miembroGrupoRepository.existsById(new MiembroGrupoId(grupoId, usuarioActual))) {
+            throw new SinPermisoException("Solo los miembros del grupo pueden verlo");
+        }
+    }
+
     // Get de un DTO del grupo a partir del id del mismo
     @Transactional(readOnly = true)
-    public GrupoDTO get(Long idGrupo) throws GrupoNoEncontradoException {
+    public GrupoDTO get(Long grupoId, Long usuarioActual) throws GrupoNoEncontradoException, SinPermisoException {
+        // Comprobamos que el grupo exista
+        Grupo grupo = grupoRepository.findById(grupoId)
+                .orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
+
+        // Comprobamos que sea miembro del grupo para que pueda verlo
+        comprobarMiembro(grupoId, usuarioActual);
+
         // El objeto grupo devuelto por findById se introduce como argmento en el from de GrupoDTO
-        return grupoRepository.findById(idGrupo).map(GrupoDTO::from)
-                .orElseThrow(() -> new GrupoNoEncontradoException(idGrupo));
+        return GrupoDTO.from(grupo);
     }
 
     // Función para la creación del grupo
@@ -107,20 +120,29 @@ public class GrupoService {
 
     // Función para recuperar los miembros ed un grupo, a partir del id de este
     @Transactional(readOnly = true)
-    public List<MiembroDTO> getMiembros(Long grupoId) throws GrupoNoEncontradoException {
+    public List<MiembroDTO> getMiembros(Long grupoId, Long usuarioActual)
+            throws GrupoNoEncontradoException, SinPermisoException {
+        // Comprobamos que el grupo exista
         if(!grupoRepository.existsById(grupoId)) {
             throw new GrupoNoEncontradoException(grupoId);
         }
+
+        // Ahora comprobamos que el usuario sea miembro del grupo
+        comprobarMiembro(grupoId, usuarioActual);
 
         return miembroGrupoRepository.findByGrupoId(grupoId).stream().map(MiembroDTO::from).toList();
     }
 
     @Transactional(readOnly = true)
-    public MiembroDTO getMiembro(Long grupoId, Long usuarioId)
-            throws GrupoNoEncontradoException, MiembroNoEncontradoException{
+    public MiembroDTO getMiembro(Long grupoId, Long usuarioId, Long usuarioActual)
+            throws GrupoNoEncontradoException, MiembroNoEncontradoException, SinPermisoException {
+        // Comprobamos que exista el grupo
         if(!grupoRepository.existsById(grupoId)) {
             throw new GrupoNoEncontradoException(grupoId);
         }
+
+        // Comprobamos que sea miembro
+        comprobarMiembro(grupoId, usuarioActual);
 
         return miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId)).map(MiembroDTO::from)
                 .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));

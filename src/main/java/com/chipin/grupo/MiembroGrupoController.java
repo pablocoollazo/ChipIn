@@ -34,7 +34,7 @@ public class MiembroGrupoController {
         MiembroDTO miembro = grupoService.join(peticion.codigoInvitacion(), usuarioId);
         return ResponseEntity
                 .created(MvcUriComponentsBuilder
-                .fromMethodName(GrupoController.class, "getMiembro", miembro.grupoId(), miembro.usuarioId())
-                .build().toUri()).body(miembro);
+                .fromMethodName(GrupoController.class, "getMiembro",
+                        miembro.grupoId(), miembro.usuarioId(), null).build().toUri()).body(miembro);
     }
 }
