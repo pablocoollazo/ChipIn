@@ -4,7 +4,7 @@ Authorization: {{token}}
 Content-Type: application/json
 
 {
-  "nombre": "Regalo cumple Ana",
+  "nombre": "Crear grupo2",
   "descripcion": "Entre todos",
   "importeObjetivo": 120.00,
   "fechaLimite": "2026-12-20"
@@ -104,4 +104,24 @@ Authorization: {{token}}
 
 ### Listar miembros tras unirse (200, John + Alice)
 GET http://localhost:8080/grupos/{{grupoId}}/miembros
+Authorization: {{token}}
+
+### Mis grupos como John (200, grupos 1 y el recién creado)
+GET http://localhost:8080/usuarios/1/grupos
+Authorization: {{token}}
+
+### Mis grupos paginados y ordenados por nombre descendente (200, solo 1 elemento)
+GET http://localhost:8080/usuarios/1/grupos?page=0&size=1&sort=-nombre
+Authorization: {{token}}
+
+### Mis grupos como Alice (200, solo el recién creado)
+GET http://localhost:8080/usuarios/3/grupos
+Authorization: {{tokenAlice}}
+
+### Grupos de otro usuario (403)
+GET http://localhost:8080/usuarios/2/grupos
+Authorization: {{token}}
+
+### Grupos de un usuario inexistente (404)
+GET http://localhost:8080/usuarios/999/grupos
 Authorization: {{token}}

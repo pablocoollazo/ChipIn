@@ -1,10 +1,13 @@
 package com.chipin.grupo;
 
+import com.chipin.auth.SinPermisoException;
 import com.chipin.usuario.Usuario;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import com.chipin.usuario.UsuarioRepository;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -121,5 +124,18 @@ public class GrupoService {
 
         return miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId)).map(MiembroDTO::from)
                 .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<GrupoDTO> getGruposDeUsuario(Long usuarioId, Long usuarioActual, Pageable pageable)
+        throws SinPermisoException, UsuarioNoEncontradoException {
+        if(!usuarioRepository.existsById(usuarioId)) {
+            throw new UsuarioNoEncontradoException(usuarioId);
+        }
+        if(!usuarioId.equals(usuarioActual)) {
+            throw new SinPermisoException("Solo puedes ver tus grupos!");
+        }
+
+        return grupoRepository.findGruposDeMiembro(usuarioId, pageable).map(GrupoDTO::from);
     }
 }
