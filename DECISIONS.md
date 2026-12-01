@@ -19,7 +19,11 @@ Proyecto de una asignatura de 4,5 créditos, hecho en pareja. No es un TFG: alca
 - Errores: cada feature tiene su propio `@RestControllerAdvice` en su paquete (`UsuarioErrorHandler`, `GrupoErrorHandler`…), para no editar los dos el mismo fichero. `ErrorController` se queda con el `401`/`403` y con los errores propios de Spring (validación, JSON mal formado, `405`, `415`…), y es el único que hereda de `ResponseEntityExceptionHandler`; si lo heredaran varios, competirían por los mismos errores.
 - Contraseñas hasheadas con BCrypt desde el principio (`usuario.password_hash` no nulo), antes incluso de tener Spring Security, para no tener que migrar datos ni cambiar el esquema al añadirlo.
 - **Documentación de la API con Swagger/OpenAPI** (springdoc), en la fase 3. Hay que dejar públicas en `SeguridadConfig` las rutas `/v3/api-docs/**` y `/swagger-ui/**` y declarar el esquema Bearer JWT, para poder probar los endpoints protegidos desde Swagger UI con el botón "Authorize".
+  - Cada uno anota sus propios controllers. Las anotaciones se pueden generar con IA, pero se revisan: deben quedar documentados los DTOs y todos los códigos de respuesta (`403`, `409`…), porque el frontend se construye a partir de esta especificación.
 - **Frontend con ayuda de IA**: el foco de la asignatura es el backend REST, así que el frontend React se desarrolla apoyándose en herramientas de IA para no quitar tiempo al backend. Se declara aquí por transparencia.
+  - Herramienta: Claude Code, trabajando sobre la especificación OpenAPI y no sobre suposiciones. La salida de `GET /v3/api-docs` se guarda en `docs/openapi.json` y se regenera cuando cambia la API.
+  - El cliente HTTP y los tipos se generan desde `openapi.json` (`openapi-typescript` u `orval`), no se escriben a mano: si una llamada no coincide con la API, falla al compilar.
+  - React + Vite en `frontend/`, en el mismo repo. En desarrollo se usa el proxy de Vite hacia `localhost:8080`, así que CORS solo hace falta para desplegar.
 
 ## Autenticación (Spring Security + JWT)
 
@@ -38,8 +42,11 @@ Añadida en la rama `feature/auth`, cuando la asignatura llegó a seguridad. Has
 - **Errores 401 en formato Problem Details**: los errores de seguridad ocurren en los filtros, antes de Spring MVC, así que los `@RestControllerAdvice` no los ven. `JwtAuthenticationEntryPoint` los reenvía al `HandlerExceptionResolver` como `NoAutenticadoException`, y así el `ErrorController` sigue siendo el único sitio que da formato al 401.
   - Login fallido: mismo mensaje ("Email o contraseña incorrectos") tanto si el email no existe como si la contraseña es incorrecta, para no revelar qué emails están registrados (enumeración de usuarios).
   - Consecuencia conocida: una ruta inexistente sin token devuelve `401`, no `404`, porque la seguridad se comprueba antes de saber si la ruta existe.
-- **Pendiente**: refresh token (la propiedad `chipin.jwt.refresh-ttl` ya existe) y logout, en otra rama para que esta PR no crezca.
-- **Pendiente para el frontend**: configurar CORS y exponer la cabecera `Authorization` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea el token de la respuesta `204` del login.
+- **Pendiente: refresh token y logout** (Pablo Collazo, antes del frontend). Con un access token de 15 minutos y sin refresh, el usuario tendría que volver a hacer login cada 15 minutos.
+  - Refresh token guardado en BD, válido 7 días (`chipin.jwt.refresh-ttl`, ya existe), que se rota en cada uso (el anterior deja de valer).
+  - Logout: invalidar el refresh token. El access token no se puede revocar (es sin estado), pero caduca como mucho en 15 minutos.
+  - Las rutas se concretan en su rama, respetando la regla de URLs sin verbos.
+- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 6). Configurarlo en `SeguridadConfig` y exponer la cabecera `Authorization` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea el token de la respuesta `204` del login. En desarrollo no hace falta gracias al proxy de Vite.
 
 ## Convención de nombres
 
@@ -73,6 +80,19 @@ Usuario ──< MiembroGrupo >── Grupo ──(1:1 opcional)── Regalo ─
 
 El caso de uso real implica que organizadores distintos (en grupos distintos) deberían cobrar cada uno a su propia cuenta — eso es exactamente lo que resuelve Stripe Connect, pero implementarlo (onboarding, verificación de identidad por usuario) es desproporcionado para 4,5 créditos. Se documenta como limitación conocida / trabajo futuro; en su lugar, Stripe se implementa en modo test contra una única cuenta como demostración técnica (opcional, si da tiempo), y el flujo manual (Bizum/efectivo) es la vía real de uso.
 
+### Reglas de grupos
+
+- **Visibilidad**: un grupo (y sus miembros) solo lo ven sus miembros; cualquier otro usuario recibe `403`. Orden de comprobación `404` → `403`. Para unirse no hace falta verlo: se entra con el código de invitación.
+- **Mis grupos**: `GET /usuarios/{id}/grupos`, con `403` si `id` no es el usuario del token (mismo criterio que `PUT`/`PATCH`/`DELETE /usuarios/{id}`). Es un subrecurso del usuario, no un filtro, por eso va en el path. Sustituye al `GET /grupos?usuarioId=` previsto al principio.
+- **Salir y expulsar**: un único `DELETE /grupos/{id}/miembros/{usuarioId}`.
+  - Si `usuarioId` es el del token, el usuario se sale.
+  - Si quien llama es el creador, expulsa a ese miembro.
+  - En otro caso, `403`.
+  - El creador no puede salirse → `409` (dejaría el grupo sin organizador).
+  - Un miembro con aportaciones no puede salir ni ser expulsado → `409`, por coherencia con el borrado de usuarios.
+- **Estados** (`ABIERTO`, `CERRADO`, `COMPLETADO`): los cambia el creador a mano con `PATCH /grupos/{id}`; nada cambia solo, ni siquiera al alcanzar `importe_objetivo` (decidir qué pasa con las aportaciones pendientes complicaría el modelo). Solo se aceptan aportaciones nuevas con el grupo `ABIERTO`, y `COMPLETADO` es final.
+- **Total recaudado**: campo `totalRecaudado` en `GrupoDTO`, calculado con una consulta `SUM` sobre las aportaciones `CONFIRMADA`/`COMPLETADA`. No se guarda como columna ni tiene endpoint propio: el frontend siempre lo muestra junto al grupo.
+
 ### Modificación y borrado de usuarios
 
 - **Solo sobre uno mismo**: `PUT`, `PATCH` y `DELETE /usuarios/{id}` exigen que `id` sea el usuario del token; si no, `403` (`SinPermisoException`). El orden de comprobación es `404` → `403` → `409`.
@@ -82,7 +102,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Si el usuario es **creador** de algún grupo → `409` (`UsuarioConGruposException`). El creador es quien confirma las aportaciones; borrarlo dejaría botes de otras personas sin organizador.
   - Si solo es **miembro**, se borran primero sus filas de `miembro_grupo` y después el usuario, en una misma transacción (`@Transactional`). Así no falla por la foreign key.
   - Descartados: el borrado en cascada (haría desaparecer grupos y aportaciones de otras personas) y el borrado lógico (`activo`/`fecha_baja`), que obligaría a cambiar el esquema y a filtrar en todas las consultas. Es demasiado para el alcance del proyecto.
-  - Cuando exista `Aportacion`, habrá que decidir qué pasa con las de un usuario que se borra: bloquear también con `409` o borrarlas.
+  - Si tiene **aportaciones** → `409`, igual que con los creadores: borrarlas cambiaría el bote de otras personas. La comprobación la añade Pablo Collazo en `UsuarioService` cuando se fusione `feature/aportacion`.
   - Consecuencia: `usuario/` depende de `GrupoRepository` y `MiembroGrupoRepository` (`existsByCreadorId`, `deleteByUsuarioId`).
 - Un token sigue siendo válido aunque su usuario se haya borrado, pero `UsuarioActualResolver` lo rechaza con `401` (ver Autenticación).
 
@@ -135,16 +155,18 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 
 | Responsable | Pendiente |
 |---|---|
-| Pablo Mouriño | Grupo: `GET /grupos?usuarioId=` (mis grupos), `PATCH /grupos/{id}` (JSON Patch, incluido cambio de `estado`), `DELETE /grupos/{id}/miembros/{usuarioId}` (salir del grupo), asignar `cuota_asignada`; el `Location` de unirse debe apuntar al miembro creado, no a la colección; usar `@UsuarioActual` en `POST /grupos` y `POST /miembros` (quitar `creadorId`/`usuarioId` del body); issue #7 (`fechaUnion` a `null` al unirse) |
+| Pablo Mouriño | Grupo (rama `feature/grupo-flecos`, ver [Reglas de grupos](#reglas-de-grupos)): visibilidad solo para miembros, `GET /usuarios/{id}/grupos` (mis grupos), `PATCH /grupos/{id}` (JSON Patch, incluido cambio de `estado`), `DELETE /grupos/{id}/miembros/{usuarioId}` (salir o expulsar), asignar `cuota_asignada`; el `Location` de unirse debe apuntar al miembro creado, no a la colección; usar `@UsuarioActual` en `POST /grupos` y `POST /miembros` (quitar `creadorId`/`usuarioId` del body); issue #7 (`fechaUnion` a `null` al unirse) |
 | Pablo Collazo | Usuario: ~~`PUT`~~, ~~`DELETE`~~ (rama `feature/usuario-crud`) y ~~`PATCH /usuarios/{id}`~~ con la utilidad compartida de JSON Patch (rama `feature/usuario-patch`) ✅, con tests |
 
 ### Resto de fases
 
 | Fase | Pablo Mouriño | Pablo Collazo |
 |---|---|---|
-| 3. Tests | Grupo y aportación | Usuario, regalo y autenticación (`POST /tokens` correcto/incorrecto; 401 sin token / token inválido / usuario borrado; 200 con token válido) |
+| 2. Tras `feature/aportacion` | `totalRecaudado` en `GrupoDTO` (dentro de su rama) | `409` al borrar un usuario con aportaciones; refresh token y logout |
+| 3. Tests y Swagger | Grupo y aportación; Swagger de sus controllers | Usuario, regalo y autenticación (`POST /tokens` correcto/incorrecto; 401 sin token / token inválido / usuario borrado; 200 con token válido); Swagger de sus controllers |
 | 4. Ampliación | Opcional, si da tiempo: Stripe Checkout test, webhooks, `EventoPago` | Scheduler de precios y alertas |
 | 5. Memoria | Grupo, aportación y pagos | Arquitectura, decisiones, usuario y regalo |
+| 6. Frontend | Entre los dos | Entre los dos; CORS |
 
 ## Roadmap
 
