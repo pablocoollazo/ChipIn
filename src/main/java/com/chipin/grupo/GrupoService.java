@@ -58,7 +58,7 @@ public class GrupoService {
     // Función que comprueba si el usuario que hace la petición es miembro o no
     private void comprobarMiembro(Long grupoId, Long usuarioActual) throws SinPermisoException {
         if(!miembroGrupoRepository.existsById(new MiembroGrupoId(grupoId, usuarioActual))) {
-            throw new SinPermisoException("Solo los miembros del grupo pueden verlo");
+            throw new SinPermisoException("No eres miembro de este grupo");
         }
     }
 
@@ -148,6 +148,7 @@ public class GrupoService {
                 .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
     }
 
+    // Función que nos permite obtener los grupos de un usuario
     @Transactional(readOnly = true)
     public Page<GrupoDTO> getGruposDeUsuario(Long usuarioId, Long usuarioActual, Pageable pageable)
         throws SinPermisoException, UsuarioNoEncontradoException {
@@ -159,5 +160,37 @@ public class GrupoService {
         }
 
         return grupoRepository.findGruposDeMiembro(usuarioId, pageable).map(GrupoDTO::from);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteMiembro(Long grupoId, Long usuarioId, Long usuarioActualId)
+            throws GrupoNoEncontradoException, SinPermisoException, MiembroNoEncontradoException,
+            CreadorNoPuedeSalirException {
+        // Buscamos primero que el grupo exista
+        Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
+
+        // Comprobamos que el usuario que quiere hacer el delete sea miembro del grupo
+        comprobarMiembro(grupoId, usuarioActualId);
+
+        // Comprobamos ahora que el usuario a eliminar sea del grupo
+        MiembroGrupoId miembroGrupoId = new MiembroGrupoId(grupoId, usuarioId);
+        if(!miembroGrupoRepository.existsById(miembroGrupoId)) {
+            throw new MiembroNoEncontradoException(grupoId, usuarioId);
+        }
+
+        // Si el miembro a quitar no es el creador o no es él mismo, no puede eliminarse
+        Long creadorId = grupo.getCreador().getId();
+        if(!usuarioId.equals(usuarioActualId) && !usuarioActualId.equals(creadorId)) {
+            throw new SinPermisoException("Solo el miembro mismo o el creador pueden eliminar participantes.");
+        }
+
+        // Si se intenta quitar al creador
+        if (usuarioId.equals(creadorId)) {
+            throw new CreadorNoPuedeSalirException(grupoId);
+        }
+
+        //TODO cnd teña aportacións
+
+        miembroGrupoRepository.deleteByUsuarioId(usuarioId);
     }
 }

@@ -64,4 +64,15 @@ public class GrupoController {
             throws GrupoNoEncontradoException, MiembroNoEncontradoException, SinPermisoException {
         return ResponseEntity.ok(grupoService.getMiembro(grupoId, usuarioId, usuarioActual));
     }
+
+    // Endpoint que nos permite eliminar a un miembro del grupo o salirnos del
+    @DeleteMapping(path = "{id}/miembros/{usuarioId}")
+    public ResponseEntity<Void> deleteMiembro(@PathVariable("id") Long grupoId,
+                                              @PathVariable("usuarioId") Long usuarioId,
+                                              @UsuarioActual Long usuarioActual)
+            throws GrupoNoEncontradoException, MiembroNoEncontradoException, CreadorNoPuedeSalirException,
+            SinPermisoException {
+        grupoService.deleteMiembro(grupoId, usuarioId, usuarioActual);
+        return ResponseEntity.noContent().build();
+    }
 }

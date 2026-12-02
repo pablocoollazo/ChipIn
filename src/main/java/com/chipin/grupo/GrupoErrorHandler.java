@@ -78,4 +78,17 @@ public class GrupoErrorHandler {
                 .toUri());
         return ErrorResponse.builder(ex, problemDetail).build();
     }
+
+    @ExceptionHandler(CreadorNoPuedeSalirException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(CreadorNoPuedeSalirException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("El creador no puede salir o ser expulsado");
+        problemDetail.setDetail("El creador no puede salir o ser expulsado del grupo " + ex.getGrupoId() + ".");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "creador-no-salir-expulsado")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
 }

@@ -141,3 +141,44 @@ Authorization: {{tokenJane}}
 ### Grupo inexistente sigue siendo 404 aunque no seas miembro
 GET http://localhost:8080/grupos/999
 Authorization: {{tokenJane}}
+
+### Jane se une para poder expulsarla después (201)
+POST http://localhost:8080/miembros
+Authorization: {{tokenJane}}
+Content-Type: application/json
+
+{
+  "codigoInvitacion": "{{codigo}}"
+}
+
+### Alice intenta expulsar a Jane, sin ser creadora (403)
+DELETE http://localhost:8080/grupos/{{grupoId}}/miembros/2
+Authorization: {{tokenAlice}}
+
+### El creador expulsa a Jane (204)
+DELETE http://localhost:8080/grupos/{{grupoId}}/miembros/2
+Authorization: {{token}}
+
+### Quitar a alguien que ya no es miembro (404)
+DELETE http://localhost:8080/grupos/{{grupoId}}/miembros/2
+Authorization: {{token}}
+
+### El creador intenta salir de su propio grupo (409)
+DELETE http://localhost:8080/grupos/{{grupoId}}/miembros/1
+Authorization: {{token}}
+
+### Alice sale del grupo (204)
+DELETE http://localhost:8080/grupos/{{grupoId}}/miembros/3
+Authorization: {{tokenAlice}}
+
+### Alice intenta salir otra vez, ya no es miembro (403)
+DELETE http://localhost:8080/grupos/{{grupoId}}/miembros/3
+Authorization: {{tokenAlice}}
+
+### Salir de un grupo inexistente (404)
+DELETE http://localhost:8080/grupos/999/miembros/1
+Authorization: {{token}}
+
+### Tras todo esto solo queda el creador (200)
+GET http://localhost:8080/grupos/{{grupoId}}/miembros
+Authorization: {{token}}
