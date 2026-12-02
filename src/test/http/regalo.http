@@ -130,6 +130,10 @@ Authorization: {{token}}
 GET http://localhost:8080/grupos/1/regalo/historial-precios
 Authorization: {{token}}
 
+### Alertas con el regalo borrado (404; la alerta de Jane del seed se borró con el regalo)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenJane}}
+
 ### Borrarlo otra vez (404)
 DELETE http://localhost:8080/grupos/1/regalo
 Authorization: {{token}}
