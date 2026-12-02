@@ -24,6 +24,7 @@ public class RegaloService {
     private final GrupoRepository grupoRepository;
     private final MiembroGrupoRepository miembroGrupoRepository;
     private final HistorialPrecioRepository historialPrecioRepository;
+    private final AlertaPrecioRepository alertaPrecioRepository;
 
     public record ResultadoGuardar(RegaloDTO regalo, boolean creado) {}
 
@@ -32,11 +33,13 @@ public class RegaloService {
             RegaloRepository regaloRepository,
             GrupoRepository grupoRepository,
             MiembroGrupoRepository miembroGrupoRepository,
-            HistorialPrecioRepository historialPrecioRepository) {
+            HistorialPrecioRepository historialPrecioRepository,
+            AlertaPrecioRepository alertaPrecioRepository) {
         this.regaloRepository = regaloRepository;
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.historialPrecioRepository = historialPrecioRepository;
+        this.alertaPrecioRepository = alertaPrecioRepository;
     }
 
     public RegaloDTO get(Long grupoId, Long usuarioActual)
@@ -52,7 +55,7 @@ public class RegaloService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ResultadoGuardar guardar(Long grupoId, RegaloDTO dto, Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException {
         Grupo grupo = buscarGrupo(grupoId);
@@ -85,13 +88,14 @@ public class RegaloService {
         return new ResultadoGuardar(RegaloDTO.from(guardado), creado);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long grupoId, Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
         Grupo grupo = buscarGrupo(grupoId);
         comprobarCreador(grupo, usuarioActual);
         Regalo regalo =
                 regaloRepository.findByGrupoId(grupoId).orElseThrow(() -> new RegaloNoEncontradoException(grupoId));
+        alertaPrecioRepository.deleteByRegaloId(regalo.getId());
         historialPrecioRepository.deleteByRegaloId(regalo.getId());
         regaloRepository.delete(regalo);
     }
@@ -106,7 +110,7 @@ public class RegaloService {
         }
     }
 
-    private Regalo buscarRegaloComoMiembro(Long grupoId, Long usuarioId)
+    Regalo buscarRegaloComoMiembro(Long grupoId, Long usuarioId)
             throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
         buscarGrupo(grupoId);
         if (!miembroGrupoRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioId)) {

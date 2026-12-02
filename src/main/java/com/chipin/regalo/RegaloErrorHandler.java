@@ -27,4 +27,33 @@ public class RegaloErrorHandler {
 
         return ErrorResponse.builder(ex, problemDetail).build();
     }
+
+    @ExceptionHandler(AlertaPrecioNoEncontradaException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handle(AlertaPrecioNoEncontradaException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problemDetail.setTitle("Alerta de precio no encontrada");
+        problemDetail.setDetail("No existe la alerta de precio con id " + ex.getAlertaId() + " en este regalo");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "alerta-precio-no-encontrada")
+                .build()
+                .toUri());
+
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
+
+    @ExceptionHandler(AlertaPrecioDuplicadaException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(AlertaPrecioDuplicadaException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("Alerta de precio duplicada");
+        problemDetail.setDetail("Ya tienes una alerta de precio en el regalo del grupo " + ex.getGrupoId()
+                + "; para cambiarla, usa PUT sobre la alerta existente");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "alerta-precio-duplicada")
+                .build()
+                .toUri());
+
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
 }
