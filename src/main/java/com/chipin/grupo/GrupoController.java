@@ -2,6 +2,8 @@ package com.chipin.grupo;
 
 import com.chipin.auth.SinPermisoException;
 import com.chipin.auth.UsuarioActual;
+import com.chipin.patch.OperacionPatch;
+import com.chipin.patch.PatchInvalidoException;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NullMarked;
@@ -75,4 +77,16 @@ public class GrupoController {
         grupoService.deleteMiembro(grupoId, usuarioId, usuarioActual);
         return ResponseEntity.noContent().build();
     }
+
+    // Endpoint que nos permite modificar mediante PATCH un miembro
+    @PatchMapping(path = "{id}/miembros/{usuarioId}", consumes = "application/json-patch+json",
+                    produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<MiembroDTO> patchMiembro(@PathVariable("id") Long grupoId,
+                                                   @PathVariable("usuarioId") Long usuarioId,
+                                                   @RequestBody List<OperacionPatch> operaciones,
+                                                   @UsuarioActual Long usuarioActual)
+        throws GrupoNoEncontradoException, MiembroNoEncontradoException, SinPermisoException, PatchInvalidoException {
+        return ResponseEntity.ok(grupoService.patchMiembro(grupoId, usuarioId, operaciones, usuarioActual));
+    }
+
 }

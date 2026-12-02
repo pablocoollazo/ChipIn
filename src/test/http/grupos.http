@@ -186,3 +186,52 @@ Authorization: {{token}}
 ### Jane sigue siendo miembro del grupo 1 tras ser expulsada del otro (200)
 GET http://localhost:8080/grupos/1/miembros/2
 Authorization: {{token}}
+
+### El creador asigna 40 € de cuota a Jane en el grupo 1 (200)
+PATCH http://localhost:8080/grupos/1/miembros/2
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/cuotaAsignada", "value": 40.00 } ]
+
+### Jane intenta cambiarse su cuota, sin ser creadora (403)
+PATCH http://localhost:8080/grupos/1/miembros/2
+Authorization: {{tokenJane}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/cuotaAsignada", "value": 1.00 } ]
+
+### Cuota negativa (400)
+PATCH http://localhost:8080/grupos/1/miembros/2
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/cuotaAsignada", "value": -5 } ]
+
+### Intentar cambiar otro campo (400)
+PATCH http://localhost:8080/grupos/1/miembros/2
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/nombre", "value": "Otro" } ]
+
+### Cuota a un usuario que no es miembro del grupo 1 (404)
+PATCH http://localhost:8080/grupos/1/miembros/3
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/cuotaAsignada", "value": 40.00 } ]
+
+### Content-Type incorrecto (415)
+PATCH http://localhost:8080/grupos/1/miembros/2
+Authorization: {{token}}
+Content-Type: application/json
+
+[ { "op": "replace", "path": "/cuotaAsignada", "value": 40.00 } ]
+
+### Quitar la cuota (200, cuotaAsignada: null)
+PATCH http://localhost:8080/grupos/1/miembros/2
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "remove", "path": "/cuotaAsignada" } ]

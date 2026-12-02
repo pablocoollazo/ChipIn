@@ -1,18 +1,28 @@
 package com.chipin.grupo;
 
 import com.chipin.auth.SinPermisoException;
+import com.chipin.patch.JsonPatch;
+import com.chipin.patch.OperacionPatch;
+import com.chipin.patch.PatchInvalidoException;
 import com.chipin.usuario.Usuario;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import com.chipin.usuario.UsuarioRepository;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @NullMarked
@@ -22,19 +32,26 @@ public class GrupoService {
     private static final int LONGITUD_CODIGO = 8;
     // SecureRandom para generar el código único de forma segura
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Set<String> CAMPOS_MODIFICABLES_MIEMBRO = Set.of("/cuotaAsignada");
 
     private final GrupoRepository grupoRepository;
     private final MiembroGrupoRepository miembroGrupoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final JsonMapper jsonMapper;
+    private final Validator validator;
 
     // Constructor del servicio
     @Autowired
     public GrupoService(GrupoRepository grupoRepository,
                         MiembroGrupoRepository miembroGrupoRepository,
-                        UsuarioRepository usuarioRepository) {
+                        UsuarioRepository usuarioRepository,
+                        JsonMapper jsonMapper,
+                        Validator validator) {
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.jsonMapper = jsonMapper;
+        this.validator = validator;
     }
 
     // Buscamos un usuario por el id
@@ -59,6 +76,18 @@ public class GrupoService {
     private void comprobarMiembro(Long grupoId, Long usuarioActual) throws SinPermisoException {
         if(!miembroGrupoRepository.existsById(new MiembroGrupoId(grupoId, usuarioActual))) {
             throw new SinPermisoException("No eres miembro de este grupo");
+        }
+    }
+
+    // Función que usaremos para validar la cuota asignada/modificada
+    private void validarCuota(MiembroDTO miembroDTO) throws PatchInvalidoException {
+        // Comprobamos las restricciones de @Positive y @Digits de la cuota antes de seguir
+        Set<ConstraintViolation<MiembroDTO>> errores = validator.validateProperty(miembroDTO, "cuotaAsignada");
+        if (!errores.isEmpty()) {
+            // Lanzamos una excepción con todos los errores encontrados en la cuota
+            throw new PatchInvalidoException(errores.stream()
+                    .map(error -> error.getPropertyPath() + ": " + error.getMessage())
+                    .sorted().collect(Collectors.joining("; ")));
         }
     }
 
@@ -192,5 +221,58 @@ public class GrupoService {
         //TODO cnd teña aportacións
 
         miembroGrupoRepository.deleteById(miembroGrupoId);
+    }
+
+    // Función que nos permite asignarle o quitarle la cuota a un miembro
+    @Transactional(rollbackFor = Exception.class)
+    public MiembroDTO patchMiembro(Long grupoId, Long usuarioId, List<OperacionPatch> operaciones, Long usuarioActual)
+        throws GrupoNoEncontradoException, SinPermisoException, MiembroNoEncontradoException, PatchInvalidoException {
+        // Comprobamos que el grupo exista
+        Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
+
+        // Comprobamos que quien la ejecuta sea miembro
+        comprobarMiembro(grupoId, usuarioActual);
+
+        // Comprobamos que a quien se le asigna esté en el grupo
+        MiembroGrupo miembroGrupo = miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId))
+                .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
+
+        // Comprobamos qu sea el creador quien ejecuta
+        if(!usuarioActual.equals(grupo.getCreador().getId())) {
+            throw new SinPermisoException("Solo el creador del grupo puede modificar las cuotas.");
+        }
+
+        // Comprobamos ahora que el patch vaya a un campo de la whitelist
+        for(OperacionPatch op : operaciones) {
+            if(op.path() == null) {
+                throw new PatchInvalidoException("Falta la ruta (path).");
+            }
+            if(!CAMPOS_MODIFICABLES_MIEMBRO.contains(op.path())) {
+                throw new PatchInvalidoException("No se puede modificar " + op.path() +
+                        ". Es modificable /cuotaAsignada.");
+            }
+        }
+
+        // Debemos ahora convertir el DTO a JSON para aplicar el cambio y, tras hacerlo, volver al DTO
+        ObjectNode documento = jsonMapper.valueToTree(MiembroDTO.from(miembroGrupo));
+        MiembroDTO resultado;
+        try {
+            resultado = jsonMapper.treeToValue(JsonPatch.aplicar(operaciones, documento), MiembroDTO.class);
+        } catch(JacksonException e) {
+            throw new PatchInvalidoException("El resultado del patch no es un miembro válido: "
+                    + e.getOriginalMessage());
+        }
+
+        // Validamos la cuota
+        validarCuota(resultado);
+
+        // Le asignamos la cuota al miembro
+        miembroGrupo.setCuotaAsignada(resultado.cuotaAsignada());
+
+        // miembroGrupo ya está gestionado por hibernate (lo cargamos con findById en esta transacción), así que el
+        // cambio se guardaría igual al hacer commit; el save solo lo hace explícito. Usamos lo que devuelve save
+        // por costumbre: cuando save hace un merge (id asignado, como en join) devuelve una copia gestionada
+        // y el objeto que le pasamos no se actualiza.
+        return MiembroDTO.from(miembroGrupoRepository.save(miembroGrupo));
     }
 }

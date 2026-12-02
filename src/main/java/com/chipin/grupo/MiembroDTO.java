@@ -1,5 +1,8 @@
 package com.chipin.grupo;
 
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Positive;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -7,7 +10,7 @@ import java.time.Instant;
 public record MiembroDTO(Long grupoId,
                          Long usuarioId,
                          String nombre,
-                         BigDecimal cuotaAsignada,
+                         @Positive @Digits(integer = 8, fraction = 2) BigDecimal cuotaAsignada,
                          Instant fechaUnion) {
 
     // Metodo para convertir un objeto MiembroGrupo a MiembroDTO
