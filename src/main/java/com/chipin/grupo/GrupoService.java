@@ -178,7 +178,7 @@ public class GrupoService {
             throw new MiembroNoEncontradoException(grupoId, usuarioId);
         }
 
-        // Si el miembro a quitar no es el creador o no es él mismo, no puede eliminarse
+        // Si el usuario actual (que ejecuta) no es el objetivo a eliminar o no es creador, no puede
         Long creadorId = grupo.getCreador().getId();
         if(!usuarioId.equals(usuarioActualId) && !usuarioActualId.equals(creadorId)) {
             throw new SinPermisoException("Solo el miembro mismo o el creador pueden eliminar participantes.");
@@ -191,6 +191,6 @@ public class GrupoService {
 
         //TODO cnd teña aportacións
 
-        miembroGrupoRepository.deleteByUsuarioId(usuarioId);
+        miembroGrupoRepository.deleteById(miembroGrupoId);
     }
 }
