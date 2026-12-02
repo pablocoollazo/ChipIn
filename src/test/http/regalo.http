@@ -33,6 +33,18 @@ Authorization: {{token}}
 ### Ver el regalo sin token (401)
 GET http://localhost:8080/grupos/1/regalo
 
+### Historial de precios como Jane, que es miembro (200, 3 precios ordenados de más antiguo a más reciente)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{tokenJane}}
+
+### Historial como Alice, que no es miembro (403)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{tokenAlice}}
+
+### Historial de un grupo que no existe (404)
+GET http://localhost:8080/grupos/999/regalo/historial-precios
+Authorization: {{token}}
+
 ### Reemplazar el regalo con otro precio (200, cambia fechaUltimaActualizacion)
 PUT http://localhost:8080/grupos/1/regalo
 Authorization: {{token}}
@@ -45,6 +57,10 @@ Content-Type: application/json
   "precioActual": 80.00
 }
 
+### Historial tras cambiar el precio (200, 4 precios: el último es 80.00)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
+
 ### Reemplazar con el mismo precio escrito sin decimales (200, fechaUltimaActualizacion NO cambia; tienda pasa a null y moneda a EUR)
 PUT http://localhost:8080/grupos/1/regalo
 Authorization: {{token}}
@@ -55,6 +71,10 @@ Content-Type: application/json
   "nombre": "Auriculares inalámbricos (negros)",
   "precioActual": 80
 }
+
+### Historial tras reemplazar con el mismo precio (200, siguen 4 precios)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
 
 ### Reemplazar como Jane, que es miembro pero no creadora (403)
 PUT http://localhost:8080/grupos/1/regalo
@@ -106,6 +126,10 @@ Authorization: {{token}}
 GET http://localhost:8080/grupos/1/regalo
 Authorization: {{token}}
 
+### Historial con el regalo borrado (404)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
+
 ### Borrarlo otra vez (404)
 DELETE http://localhost:8080/grupos/1/regalo
 Authorization: {{token}}
@@ -121,3 +145,7 @@ Content-Type: application/json
   "precioActual": 85.00,
   "moneda": "EUR"
 }
+
+### Historial del regalo recreado (200, solo 1 precio: 85.00; el historial anterior se borró con el regalo)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
