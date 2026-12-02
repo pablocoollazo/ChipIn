@@ -11,6 +11,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.util.List;
+
 @NullMarked
 @RestController
 @RequestMapping("grupos/{grupoId}/regalo")
@@ -26,6 +28,14 @@ public class RegaloController {
     public ResponseEntity<RegaloDTO> get(@PathVariable("grupoId") Long grupoId, @UsuarioActual Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
         return ResponseEntity.ok(regaloService.get(grupoId, usuarioActual));
+    }
+
+    @GetMapping(path = "historial-precios", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<List<HistorialPrecioDTO>> getHistorialPrecios(
+            @PathVariable("grupoId") Long grupoId,
+            @UsuarioActual Long usuarioActual)
+            throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
+        return ResponseEntity.ok(regaloService.getHistorialPrecios(grupoId, usuarioActual));
     }
 
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)

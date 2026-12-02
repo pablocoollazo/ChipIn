@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 @Service
 @NullMarked
@@ -22,6 +23,7 @@ public class RegaloService {
     private final RegaloRepository regaloRepository;
     private final GrupoRepository grupoRepository;
     private final MiembroGrupoRepository miembroGrupoRepository;
+    private final HistorialPrecioRepository historialPrecioRepository;
 
     public record ResultadoGuardar(RegaloDTO regalo, boolean creado) {}
 
@@ -29,22 +31,25 @@ public class RegaloService {
     public RegaloService(
             RegaloRepository regaloRepository,
             GrupoRepository grupoRepository,
-            MiembroGrupoRepository miembroGrupoRepository) {
+            MiembroGrupoRepository miembroGrupoRepository,
+            HistorialPrecioRepository historialPrecioRepository) {
         this.regaloRepository = regaloRepository;
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
+        this.historialPrecioRepository = historialPrecioRepository;
     }
 
     public RegaloDTO get(Long grupoId, Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
-        buscarGrupo(grupoId);
-        if (!miembroGrupoRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioActual)) {
-            throw new SinPermisoException("Solo los miembros del grupo pueden ver su regalo");
-        }
-        return regaloRepository
-                .findByGrupoId(grupoId)
-                .map(RegaloDTO::from)
-                .orElseThrow(() -> new RegaloNoEncontradoException(grupoId));
+        return RegaloDTO.from(buscarRegaloComoMiembro(grupoId, usuarioActual));
+    }
+
+    public List<HistorialPrecioDTO> getHistorialPrecios(Long grupoId, Long usuarioActual)
+            throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
+        Regalo regalo = buscarRegaloComoMiembro(grupoId, usuarioActual);
+        return historialPrecioRepository.findByRegaloIdOrderByFechaAsc(regalo.getId()).stream()
+                .map(HistorialPrecioDTO::from)
+                .toList();
     }
 
     @Transactional
@@ -59,8 +64,10 @@ public class RegaloService {
             regalo.setGrupo(grupo);
         }
 
-        if (precioCambia(regalo.getPrecioActual(), dto.precioActual())) {
-            regalo.setFechaUltimaActualizacion(dto.precioActual() == null ? null : Instant.now());
+        boolean precioCambia = precioCambia(regalo.getPrecioActual(), dto.precioActual());
+        Instant ahora = Instant.now();
+        if (precioCambia) {
+            regalo.setFechaUltimaActualizacion(dto.precioActual() == null ? null : ahora);
         }
 
         regalo.setUrl(dto.url());
@@ -70,7 +77,12 @@ public class RegaloService {
         regalo.setPrecioActual(dto.precioActual());
         regalo.setMoneda(dto.moneda() == null ? MONEDA_POR_DEFECTO : dto.moneda());
 
-        return new ResultadoGuardar(RegaloDTO.from(regaloRepository.save(regalo)), creado);
+        Regalo guardado = regaloRepository.save(regalo);
+        if (precioCambia && dto.precioActual() != null) {
+            registrarPrecio(guardado, dto.precioActual(), ahora);
+        }
+
+        return new ResultadoGuardar(RegaloDTO.from(guardado), creado);
     }
 
     @Transactional
@@ -80,6 +92,7 @@ public class RegaloService {
         comprobarCreador(grupo, usuarioActual);
         Regalo regalo =
                 regaloRepository.findByGrupoId(grupoId).orElseThrow(() -> new RegaloNoEncontradoException(grupoId));
+        historialPrecioRepository.deleteByRegaloId(regalo.getId());
         regaloRepository.delete(regalo);
     }
 
@@ -91,6 +104,22 @@ public class RegaloService {
         if (!grupo.getCreador().getId().equals(usuarioActual)) {
             throw new SinPermisoException("Solo el creador del grupo puede modificar su regalo");
         }
+    }
+
+    private Regalo buscarRegaloComoMiembro(Long grupoId, Long usuarioId)
+            throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
+        if (!miembroGrupoRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioId)) {
+            throw new SinPermisoException("Solo los miembros del grupo pueden ver su regalo");
+        }
+        return regaloRepository.findByGrupoId(grupoId).orElseThrow(() -> new RegaloNoEncontradoException(grupoId));
+    }
+
+    private void registrarPrecio(Regalo regalo, BigDecimal precio, Instant fecha) {
+        HistorialPrecio historialPrecio = new HistorialPrecio();
+        historialPrecio.setRegalo(regalo);
+        historialPrecio.setPrecio(precio);
+        historialPrecio.setFecha(fecha);
+        historialPrecioRepository.save(historialPrecio);
     }
 
     private static boolean precioCambia(@Nullable BigDecimal anterior, @Nullable BigDecimal nuevo) {
