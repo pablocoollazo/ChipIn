@@ -108,6 +108,7 @@ public class RegaloService {
 
     private Regalo buscarRegaloComoMiembro(Long grupoId, Long usuarioId)
             throws GrupoNoEncontradoException, SinPermisoException, RegaloNoEncontradoException {
+        buscarGrupo(grupoId);
         if (!miembroGrupoRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioId)) {
             throw new SinPermisoException("Solo los miembros del grupo pueden ver su regalo");
         }
