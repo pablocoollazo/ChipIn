@@ -18,11 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
 
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.HashSet;
 
 @Service
 @NullMarked
@@ -33,6 +35,8 @@ public class GrupoService {
     // SecureRandom para generar el código único de forma segura
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> CAMPOS_MODIFICABLES_MIEMBRO = Set.of("/cuotaAsignada");
+    private static final Set<String> CAMPOS_MODIFICABLES_GRUPO =
+            Set.of("/nombre", "/descripcion", "/importeObjetivo", "/fechaLimite", "/estado");
 
     private final GrupoRepository grupoRepository;
     private final MiembroGrupoRepository miembroGrupoRepository;
@@ -88,6 +92,23 @@ public class GrupoService {
             throw new PatchInvalidoException(errores.stream()
                     .map(error -> error.getPropertyPath() + ": " + error.getMessage())
                     .sorted().collect(Collectors.joining("; ")));
+        }
+    }
+
+    private void validarGrupo(GrupoDTO grupoDTO, List<OperacionPatch> operaciones) throws PatchInvalidoException {
+        Set<ConstraintViolation<GrupoDTO>> errores = new HashSet<>();
+        errores.addAll(validator.validateProperty(grupoDTO, "nombre"));
+        errores.addAll(validator.validateProperty(grupoDTO, "descripcion"));
+        errores.addAll(validator.validateProperty(grupoDTO, "importeObjetivo"));
+        // Solo si se cambia: una fecha límite que ya pasó no debe impedir cambiar, por ejemplo, el nombre
+        if (operaciones.stream().anyMatch(op -> "/fechaLimite".equals(op.path()))) {
+            errores.addAll(validator.validateProperty(grupoDTO, "fechaLimite"));
+        }
+        if (!errores.isEmpty()) {
+            throw new PatchInvalidoException(errores.stream()
+                    .map(error -> error.getPropertyPath() + ": " + error.getMessage())
+                    .sorted()
+                    .collect(Collectors.joining("; ")));
         }
     }
 
@@ -274,5 +295,65 @@ public class GrupoService {
         // por costumbre: cuando save hace un merge (id asignado, como en join) devuelve una copia gestionada
         // y el objeto que le pasamos no se actualiza.
         return MiembroDTO.from(miembroGrupoRepository.save(miembroGrupo));
+    }
+
+    // Patch de un grupo. Se pueden modificar: nombre, descripcion, importeObjetivo, fechaLimite, estado
+    @Transactional(rollbackFor = Exception.class)
+    public GrupoDTO patchGrupo(Long grupoId, List<OperacionPatch> operaciones, Long usuarioActual)
+            throws GrupoNoEncontradoException, PatchInvalidoException, SinPermisoException,
+            TransicionEstadoNoValidaException {
+        // Recuperamos el grupo
+        Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
+
+        // Comprobamos que quien ejecuta la modificación es miembro y creador del grupo
+        comprobarMiembro(grupoId, usuarioActual);
+        if(!grupo.getCreador().getId().equals(usuarioActual)) {
+            throw new SinPermisoException("Solo el creador del grupo puede modificarlo.");
+        }
+
+        // Comprobamos ahora que el patch vaya a un campo de la whitelist
+        for(OperacionPatch op : operaciones) {
+            if(op.path() == null) {
+                throw new PatchInvalidoException("Falta la ruta (path).");
+            }
+            if(!CAMPOS_MODIFICABLES_GRUPO.contains(op.path())) {
+                throw new PatchInvalidoException("No se puede modificar " + op.path() +
+                        ". Son modificables /nombre, /descripcion, /importeObjetivo, /fechaLimite, /estado.");
+            }
+        }
+
+        ObjectNode documento = jsonMapper.valueToTree(GrupoDTO.from(grupo));
+        GrupoDTO resultado;
+        EstadoGrupo nuevoEstado;
+        try {
+            ObjectNode parcheado = JsonPatch.aplicar(operaciones, documento);
+            resultado = jsonMapper.treeToValue(parcheado, GrupoDTO.class);
+            // El estado del grupo es un atributo que está en READ_ONLY, por lo que no va en el POST
+            // Esto causa que se tenga que modificar específicamente, ya que treeToValue lo ignora
+            JsonNode nodoEstado = parcheado.get("estado");
+            if((nodoEstado == null || nodoEstado.isNull())) {
+                throw new PatchInvalidoException("El estado del grupo no puede ser nulo.");
+            }
+            nuevoEstado = jsonMapper.treeToValue(nodoEstado, EstadoGrupo.class);
+        } catch (JacksonException e) {
+            throw new PatchInvalidoException("El resultado del patch no es un grupo válido: "
+                    + e.getOriginalMessage());
+        }
+
+        // Validamos el grupo resultante antes de guardarlo
+        validarGrupo(resultado, operaciones);
+
+        if((grupo.getEstado() != nuevoEstado) && !grupo.getEstado().puedePasarA(nuevoEstado)) {
+            throw new TransicionEstadoNoValidaException(grupo.getId(), grupo.getEstado(), nuevoEstado);
+        }
+
+        // Guardamos los cambios
+        grupo.setNombre(resultado.nombre());
+        grupo.setDescripcion(resultado.descripcion());
+        grupo.setImporteObjetivo(resultado.importeObjetivo());
+        grupo.setFechaLimite(resultado.fechaLimite());
+        grupo.setEstado(nuevoEstado);
+
+        return GrupoDTO.from(grupoRepository.save(grupo));
     }
 }

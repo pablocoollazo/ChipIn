@@ -235,3 +235,109 @@ Authorization: {{token}}
 Content-Type: application/json-patch+json
 
 [ { "op": "remove", "path": "/cuotaAsignada" } ]
+
+### El creador cambia nombre y descripción del grupo 1 (200)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/nombre", "value": "Regalo cumple Ana (renombrado)" },
+  { "op": "replace", "path": "/descripcion", "value": "Ya casi está" } ]
+
+### Jane, miembro pero no creadora, intenta modificarlo (403)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{tokenJane}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/nombre", "value": "Mío" } ]
+
+### Alice, que no es miembro, intenta modificarlo (403)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{tokenAlice}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/nombre", "value": "Mío" } ]
+
+### Modificar un grupo inexistente (404)
+PATCH http://localhost:8080/grupos/999
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/nombre", "value": "Nada" } ]
+
+### Importe objetivo negativo (400)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/importeObjetivo", "value": -10 } ]
+
+### Quitar el nombre (400)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "remove", "path": "/nombre" } ]
+
+### Campo no modificable (400)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/codigoInvitacion", "value": "HACK1234" } ]
+
+### Estado eliminado, CANCELADO (400)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/estado", "value": "CANCELADO" } ]
+
+### Fecha límite pasada (400)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/fechaLimite", "value": "2020-01-01" } ]
+
+### Saltar de ABIERTO a COMPLETADO (409)
+PATCH http://localhost:8080/grupos/{{grupoId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/estado", "value": "COMPLETADO" } ]
+
+### Cerrar el grupo (200, estado CERRADO)
+PATCH http://localhost:8080/grupos/{{grupoId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/estado", "value": "CERRADO" } ]
+
+### Alice intenta unirse al grupo cerrado (409)
+POST http://localhost:8080/miembros
+Authorization: {{tokenAlice}}
+Content-Type: application/json
+
+{ "codigoInvitacion": "{{codigo}}" }
+
+### Volver a abrirlo (409)
+PATCH http://localhost:8080/grupos/{{grupoId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/estado", "value": "ABIERTO" } ]
+
+### Completar el grupo (200, estado COMPLETADO)
+PATCH http://localhost:8080/grupos/{{grupoId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/estado", "value": "COMPLETADO" } ]
+
+### Salir de COMPLETADO (409)
+PATCH http://localhost:8080/grupos/{{grupoId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[ { "op": "replace", "path": "/estado", "value": "CERRADO" } ]

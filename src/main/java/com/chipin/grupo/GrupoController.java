@@ -89,4 +89,13 @@ public class GrupoController {
         return ResponseEntity.ok(grupoService.patchMiembro(grupoId, usuarioId, operaciones, usuarioActual));
     }
 
+    // Endpoint que nos permite modificar mediante un PATCH a un grupo
+    @PatchMapping(path = "{id}", consumes = "application/json-patch+json", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<GrupoDTO> patchGrupo(@PathVariable("id") Long grupoId,
+                                              @RequestBody List<OperacionPatch> operaciones,
+                                              @UsuarioActual Long usuarioActual)
+        throws GrupoNoEncontradoException, SinPermisoException, PatchInvalidoException,
+        TransicionEstadoNoValidaException {
+        return ResponseEntity.ok(grupoService.patchGrupo(grupoId, operaciones, usuarioActual));
+    }
 }
