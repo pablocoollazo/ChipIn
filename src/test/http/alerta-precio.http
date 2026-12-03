@@ -1,0 +1,174 @@
+### Antes: login de John (primera petición) y de Jane (última) en tokens.http
+### Ejecutar en orden y con la app recién arrancada (el seed crea la alerta 1, de Jane).
+### Si antes se ejecutó regalo.http, la alerta del seed ya no existe: reiniciar la app
+
+### Login como Alice, que no es miembro del grupo 1 (204). Guarda tokenAlice
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "alice.johnson@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("tokenAlice", response.headers.valueOf("Authorization"));
+%}
+
+### Mis alertas como Jane (200, solo la suya: la 1, umbral 75.00)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenJane}}
+
+### Mis alertas como John, que no tiene ninguna (200, [])
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{token}}
+
+### Mis alertas como Alice, que no es miembro (403)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenAlice}}
+
+### Alertas de un grupo que no existe (404)
+GET http://localhost:8080/grupos/999/regalo/alertas-precio
+Authorization: {{token}}
+
+### Alertas sin token (401)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+
+### Ver la alerta 1 como Jane, su dueña (200)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio/1
+Authorization: {{tokenJane}}
+
+### Ver la alerta 1 como John, que es miembro pero no su dueño (403)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio/1
+Authorization: {{token}}
+
+### Ver una alerta que no existe (404)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio/999
+Authorization: {{tokenJane}}
+
+### Crear otra alerta como Jane, que ya tiene una en este regalo (409)
+POST http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenJane}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 60.00
+}
+
+### Crear alerta como John (201 + Location). usuarioId y fechaDisparo del body se ignoran: la alerta es de John
+### y fechaDisparo sale null; activa no se manda, así que sale true. Guarda alertaJohn
+POST http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 70.00,
+  "usuarioId": 2,
+  "fechaDisparo": "2026-01-01T00:00:00Z"
+}
+
+> {%
+    client.global.set("alertaJohn", response.body.id);
+%}
+
+### Crearla otra vez como John (409)
+POST http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 65.00
+}
+
+### Crear alerta como Alice, que no es miembro (403)
+POST http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenAlice}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 50.00
+}
+
+### Crear sin precioUmbral, que es obligatorio (400)
+POST http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "activa": true
+}
+
+### Crear con umbral negativo y más de 2 decimales (400)
+POST http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": -10.555
+}
+
+### Ver la alerta de John (200)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}
+
+### Reemplazar la alerta de John: otro umbral y desactivada (200, activa false)
+PUT http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 65.00,
+  "activa": false
+}
+
+### Reemplazar sin mandar activa (200, activa vuelve a true: PUT es sustitución completa)
+PUT http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 60.00
+}
+
+### Reemplazar la alerta de John como Jane (403)
+PUT http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{tokenJane}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 1.00
+}
+
+### Reemplazar con datos inválidos (400)
+PUT http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 0
+}
+
+### Reemplazar una alerta que no existe (404)
+PUT http://localhost:8080/grupos/1/regalo/alertas-precio/999
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 60.00
+}
+
+### Borrar la alerta de John como Jane (403)
+DELETE http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{tokenJane}}
+
+### Borrar la alerta de John como John (204)
+DELETE http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}
+
+### Ver la alerta borrada (404)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}
+
+### Borrarla otra vez (404)
+DELETE http://localhost:8080/grupos/1/regalo/alertas-precio/{{alertaJohn}}
+Authorization: {{token}}

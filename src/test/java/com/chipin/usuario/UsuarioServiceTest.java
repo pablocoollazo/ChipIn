@@ -6,6 +6,7 @@ import com.chipin.grupo.MiembroGrupoRepository;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
 import com.chipin.patch.TipoOperacionPatch;
+import com.chipin.regalo.AlertaPrecioRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +43,9 @@ class UsuarioServiceTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private AlertaPrecioRepository alertaPrecioRepository;
 
     private static UsuarioDTO datos(String nombre, String email, String password) {
         return new UsuarioDTO(null, nombre, email, password, null);
@@ -212,13 +216,15 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void deleteDeUsuarioSoloMiembroBorraTambienSusMembresias() throws Exception {
+    void deleteDeUsuarioSoloMiembroBorraTambienSusMembresiasYAlertas() throws Exception {
         assertTrue(miembroGrupoRepository.existsById(new MiembroGrupoId(1L, JANE)));
+        assertEquals(1, alertaPrecioRepository.count()); // la alerta de Jane del seed
 
         usuarioService.delete(JANE, JANE);
 
         assertFalse(usuarioRepository.existsById(JANE));
         assertFalse(miembroGrupoRepository.existsById(new MiembroGrupoId(1L, JANE)));
+        assertEquals(0, alertaPrecioRepository.count());
         // Los demás miembros del grupo no se tocan
         assertTrue(miembroGrupoRepository.existsById(new MiembroGrupoId(1L, JOHN)));
     }

@@ -6,6 +6,7 @@ import com.chipin.grupo.MiembroGrupoRepository;
 import com.chipin.patch.JsonPatch;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
+import com.chipin.regalo.AlertaPrecioRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.jspecify.annotations.NullMarked;
@@ -33,6 +34,7 @@ public class UsuarioService {
     private final MiembroGrupoRepository miembroGrupoRepository;
     private final JsonMapper jsonMapper;
     private final Validator validator;
+    private final AlertaPrecioRepository alertaPrecioRepository;
 
     /** Campos que un PATCH puede tocar. id y fechaRegistro los pone el servidor. */
     private static final Set<String> CAMPOS_MODIFICABLES = Set.of("/nombre", "/email", "/password");
@@ -44,13 +46,15 @@ public class UsuarioService {
             GrupoRepository grupoRepository,
             MiembroGrupoRepository miembroGrupoRepository,
             JsonMapper jsonMapper,
-            Validator validator) {
+            Validator validator,
+            AlertaPrecioRepository alertaPrecioRepository) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
+        this.alertaPrecioRepository = alertaPrecioRepository;
     }
 
     public Page<UsuarioDTO> get(PageRequest page) {
@@ -161,6 +165,7 @@ public class UsuarioService {
             throw new UsuarioConGruposException(id);
         }
 
+        alertaPrecioRepository.deleteByUsuarioId(id);
         miembroGrupoRepository.deleteByUsuarioId(id);
         usuarioRepository.deleteById(id);
     }
