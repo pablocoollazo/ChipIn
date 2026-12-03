@@ -12,7 +12,7 @@ public record GrupoDTO(@JsonProperty(access = JsonProperty.Access.READ_ONLY) Lon
                        @NotBlank @Size(max = 100) String nombre,
                        @Size(max = 1000) String descripcion,
                        @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal importeObjetivo,
-                       @NotNull Long creadorId,
+                       @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long creadorId,
                        @JsonProperty(access = JsonProperty.Access.READ_ONLY) String codigoInvitacion,
                        @JsonProperty(access = JsonProperty.Access.READ_ONLY) EstadoGrupo estado,
                        @FutureOrPresent LocalDate fechaLimite,

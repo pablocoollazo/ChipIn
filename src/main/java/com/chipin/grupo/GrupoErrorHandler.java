@@ -65,4 +65,45 @@ public class GrupoErrorHandler {
                 .toUri());
         return ErrorResponse.builder(ex, problemDetail).build();
     }
+
+    @ExceptionHandler(MiembroNoEncontradoException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handle(MiembroNoEncontradoException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problemDetail.setTitle("Miembro no encontrado");
+        problemDetail.setDetail("El usuario de id " + ex.getUsuarioId() + " no es miembro del grupo " + ex.getGrupoId() + ".");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "miembro-no-encontrado")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
+
+    @ExceptionHandler(CreadorNoPuedeSalirException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(CreadorNoPuedeSalirException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("El creador no puede salir o ser expulsado");
+        problemDetail.setDetail("El creador no puede salir o ser expulsado del grupo " + ex.getGrupoId() + ".");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "creador-no-salir-expulsado")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
+
+    @ExceptionHandler(TransicionEstadoNoValidaException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(TransicionEstadoNoValidaException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("Transición de estado inválida");
+        problemDetail.setDetail("El grupo con id " + ex.getGrupoId() +
+                " no puede realizar la transición del estado " + ex.getEstadoActual() + " a " + ex.getEstadoNuevo()
+                + ". Orden permitido: ABIERTO -> CERRADO -> COMPLETADO.");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "transicion-estado-no-valida")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
 }

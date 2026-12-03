@@ -2,9 +2,8 @@
 
 Enum estado_grupo {
   ABIERTO
-  COMPLETADO
   CERRADO
-  CANCELADO
+  COMPLETADO
 }
 
 Enum metodo_pago {
