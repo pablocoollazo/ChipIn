@@ -95,15 +95,21 @@ public class GrupoService {
         }
     }
 
+    // Función que nos permite validar las modificaciones de un grupo
     private void validarGrupo(GrupoDTO grupoDTO, List<OperacionPatch> operaciones) throws PatchInvalidoException {
         Set<ConstraintViolation<GrupoDTO>> errores = new HashSet<>();
+        // Comprobamos las restricciones de nombre, descripcion e importeObjetivo
         errores.addAll(validator.validateProperty(grupoDTO, "nombre"));
         errores.addAll(validator.validateProperty(grupoDTO, "descripcion"));
         errores.addAll(validator.validateProperty(grupoDTO, "importeObjetivo"));
-        // Solo si se cambia: una fecha límite que ya pasó no debe impedir cambiar, por ejemplo, el nombre
+
+        // Solo validamos la fecha límite si se modifica
+        // Esto se debe a que si se quiere modificar el grupo pasada la fecha límite, y esta no se toca,
+        // Al validarla siempre aunque no se cambie, se le aplicaría el PresentOrFuture y da error
         if (operaciones.stream().anyMatch(op -> "/fechaLimite".equals(op.path()))) {
             errores.addAll(validator.validateProperty(grupoDTO, "fechaLimite"));
         }
+        // Si hay algún error en las restricciones, los lanzamos todos juntos
         if (!errores.isEmpty()) {
             throw new PatchInvalidoException(errores.stream()
                     .map(error -> error.getPropertyPath() + ": " + error.getMessage())
@@ -239,7 +245,7 @@ public class GrupoService {
             throw new CreadorNoPuedeSalirException(grupoId);
         }
 
-        //TODO cnd teña aportacións
+        // TODO (feature/aportacion): 409 si el miembro tiene aportaciones
 
         miembroGrupoRepository.deleteById(miembroGrupoId);
     }
@@ -331,7 +337,7 @@ public class GrupoService {
             // El estado del grupo es un atributo que está en READ_ONLY, por lo que no va en el POST
             // Esto causa que se tenga que modificar específicamente, ya que treeToValue lo ignora
             JsonNode nodoEstado = parcheado.get("estado");
-            if((nodoEstado == null || nodoEstado.isNull())) {
+            if(nodoEstado == null || nodoEstado.isNull()) {
                 throw new PatchInvalidoException("El estado del grupo no puede ser nulo.");
             }
             nuevoEstado = jsonMapper.treeToValue(nodoEstado, EstadoGrupo.class);
@@ -343,7 +349,7 @@ public class GrupoService {
         // Validamos el grupo resultante antes de guardarlo
         validarGrupo(resultado, operaciones);
 
-        if((grupo.getEstado() != nuevoEstado) && !grupo.getEstado().puedePasarA(nuevoEstado)) {
+        if(grupo.getEstado() != nuevoEstado && !grupo.getEstado().puedePasarA(nuevoEstado)) {
             throw new TransicionEstadoNoValidaException(grupo.getId(), grupo.getEstado(), nuevoEstado);
         }
 

@@ -99,7 +99,7 @@ public class GrupoErrorHandler {
         problemDetail.setTitle("Transición de estado inválida");
         problemDetail.setDetail("El grupo con id " + ex.getGrupoId() +
                 " no puede realizar la transición del estado " + ex.getEstadoActual() + " a " + ex.getEstadoNuevo()
-        + ". Orden permitido: ABIERTO -> CERRADO -> COMPLETADO.");
+                + ". Orden permitido: ABIERTO -> CERRADO -> COMPLETADO.");
         problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
                 .pathSegment("error", "transicion-estado-no-valida")
                 .build()
