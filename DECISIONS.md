@@ -17,6 +17,10 @@ Proyecto de una asignatura de 4,5 créditos, hecho en pareja. No es un TFG: alca
   - `config/`: solo configuración de Spring (`SeguridadConfig`, `WebConfig`, `ErrorController`).
   - `patch/`: utilidad de JSON Patch compartida por todos los `PATCH` (ver [JSON Patch](#json-patch)). Su `PatchInvalidoException` la convierte en `400` el `ErrorController`.
 - Errores: cada feature tiene su propio `@RestControllerAdvice` en su paquete (`UsuarioErrorHandler`, `GrupoErrorHandler`…), para no editar los dos el mismo fichero. `ErrorController` se queda con el `401`/`403` y con los errores propios de Spring (validación, JSON mal formado, `405`, `415`…), y es el único que hereda de `ResponseEntityExceptionHandler`; si lo heredaran varios, competirían por los mismos errores.
+- **Dependencias entre servicios**: un servicio inyecta **otro servicio** cuando necesita una regla de negocio que ya está escrita allí (permisos, validaciones, cálculos), para no duplicarla; e inyecta un **repositorio** cuando solo necesita datos (leer, comprobar, guardar o borrar filas).
+  - Las dependencias entre servicios van en una sola dirección, de hijo a padre, como en la URL (`AlertaPrecioService` → `RegaloService`). El padre solo usa repositorios del hijo, normalmente para borrar en cascada (`RegaloService` → `AlertaPrecioRepository`). Así no hay dependencias circulares, que impedirían arrancar a Spring.
+  - Señal de que toca inyectar el servicio: estar copiando un `if` que ya existe en otro.
+- **Transacciones**: los métodos que escriben usan `@Transactional(rollbackFor = Exception.class)`. Por defecto Spring solo deshace con excepciones no comprobadas, y las del proyecto son comprobadas (`extends Exception`).
 - Contraseñas hasheadas con BCrypt desde el principio (`usuario.password_hash` no nulo), antes incluso de tener Spring Security, para no tener que migrar datos ni cambiar el esquema al añadirlo.
 - **Documentación de la API con Swagger/OpenAPI** (springdoc), en la fase 3. Hay que dejar públicas en `SeguridadConfig` las rutas `/v3/api-docs/**` y `/swagger-ui/**` y declarar el esquema Bearer JWT, para poder probar los endpoints protegidos desde Swagger UI con el botón "Authorize".
   - Cada uno anota sus propios controllers. Las anotaciones se pueden generar con IA, pero se revisan: deben quedar documentados los DTOs y todos los códigos de respuesta (`403`, `409`…), porque el frontend se construye a partir de esta especificación.
@@ -100,6 +104,24 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
 - **Cuota asignada**: `PATCH /grupos/{id}/miembros/{usuarioId}` (JSON Patch), solo el creador. Solo admite `/cuotaAsignada`: con `replace` debe ser positiva, y con `remove` se quita (queda `null`). Orden `404` (grupo) → `403` (no miembro) → `404` (miembro) → `403` (no creador) → `400`.
 - **Total recaudado**: campo `totalRecaudado` en `GrupoDTO`, calculado con una consulta `SUM` sobre las aportaciones `CONFIRMADA`/`COMPLETADA`. No se guarda como columna ni tiene endpoint propio: el frontend siempre lo muestra junto al grupo.
 
+### Reglas del regalo
+
+- **Rutas**: el regalo es un subrecurso singular del grupo (`/grupos/{id}/regalo`, sin id propio, porque un grupo tiene como mucho uno). Historial y alertas cuelgan de él: `/grupos/{id}/regalo/historial-precios` y `/grupos/{id}/regalo/alertas-precio[/{alertaId}]`.
+- **Permisos**: lo ven los miembros del grupo (`403` si no); solo lo crea, modifica o borra el **creador** del grupo. Orden de comprobación `404` (grupo) → `403` → `404` (regalo).
+- **`PUT` crea o sustituye**: como el regalo no tiene id propio, no hay `POST`. Si el grupo no tenía regalo, `201` + `Location`; si ya tenía, `200`. Es sustitución completa: los campos que no se mandan quedan a `null` (y `moneda` a `EUR`).
+- **Historial de precios**:
+  - Se añade una fila **solo cuando el precio cambia** y el nuevo no es `null`. Se compara con `compareTo`, no con `equals`, para que `80` y `80.00` cuenten como el mismo precio.
+  - `fecha_ultima_actualizacion` del regalo y la fecha de la fila son el mismo instante.
+  - Solo lectura para el cliente (`GET`, ordenado del más antiguo al más reciente). Lo escribe el servidor: el `PUT` del regalo y, en la fase 4, el scheduler (`registrarPrecio` está separado para reutilizarlo).
+- **Alertas de precio**:
+  - Cada usuario ve y gestiona **solo las suyas**: el `GET` de la colección devuelve las del usuario del token (`200 []` si no tiene) y tocar la de otro da `403`. Para crearla hay que ser miembro del grupo.
+  - **Una por usuario y regalo** (`UNIQUE (regalo_id, usuario_id)`): un segundo `POST` → `409`; para cambiarla se usa `PUT`. Se comprueba antes de insertar para devolver un `409` propio en vez del error de la base de datos.
+  - Una alerta de otro regalo da `404` aunque exista: se busca por id **y** regalo (`findByIdAndRegaloId`).
+  - `usuarioId`, `regaloId`, fechas e `id` son de solo lectura en el DTO: el usuario sale siempre del token.
+  - `activa` es opcional y por defecto `true`. El `PUT` sustituye umbral y `activa`, y reinicia `fecha_disparo` a `null`: reconfigurarla significa que el aviso anterior ya no vale y el scheduler puede volver a dispararla.
+  - Sin `PATCH`: con dos campos editables basta el `PUT`.
+- **Borrado del regalo**: se borran antes sus alertas y su historial, en la misma transacción (borrado en cascada a mano, como con los usuarios).
+
 ### Modificación y borrado de usuarios
 
 - **Solo sobre uno mismo**: `PUT`, `PATCH` y `DELETE /usuarios/{id}` exigen que `id` sea el usuario del token; si no, `403` (`SinPermisoException`). El orden de comprobación es `404` → `403` → `409`.
@@ -107,10 +129,10 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
 - **`PATCH`** (JSON Patch): solo admite `/nombre`, `/email` y `/password`; cualquier otra ruta (`/id`, `/fechaRegistro`…) da `400`. El JSON del usuario no lleva la contraseña (`WRITE_ONLY`), así que solo cambia si el patch la añade (`add /password`; `replace` da `400` porque el campo no existe en el documento), y entonces se hashea; si no, se mantiene la actual. Como no hay `@Valid` sobre el body, el resultado se valida a mano con el `Validator` de Jakarta (nombre, email y, si viene, la contraseña): `400` si queda inválido. Email duplicado → `409`, igual que en el `PUT`.
 - **Borrado**:
   - Si el usuario es **creador** de algún grupo → `409` (`UsuarioConGruposException`). El creador es quien confirma las aportaciones; borrarlo dejaría botes de otras personas sin organizador.
-  - Si solo es **miembro**, se borran primero sus filas de `miembro_grupo` y después el usuario, en una misma transacción (`@Transactional`). Así no falla por la foreign key.
+  - Si solo es **miembro**, se borran primero sus alertas de precio y sus filas de `miembro_grupo`, y después el usuario, en una misma transacción (`@Transactional`). Así no falla por la foreign key.
   - Descartados: el borrado en cascada (haría desaparecer grupos y aportaciones de otras personas) y el borrado lógico (`activo`/`fecha_baja`), que obligaría a cambiar el esquema y a filtrar en todas las consultas. Es demasiado para el alcance del proyecto.
   - Si tiene **aportaciones** → `409`, igual que con los creadores: borrarlas cambiaría el bote de otras personas. La comprobación la añade Pablo Collazo en `UsuarioService` cuando se fusione `feature/aportacion`.
-  - Consecuencia: `usuario/` depende de `GrupoRepository` y `MiembroGrupoRepository` (`existsByCreadorId`, `deleteByUsuarioId`).
+  - Consecuencia: `usuario/` depende de `GrupoRepository`, `MiembroGrupoRepository` y `AlertaPrecioRepository` (`existsByCreadorId`, `deleteByUsuarioId`).
 - Un token sigue siendo válido aunque su usuario se haya borrado, pero `UsuarioActualResolver` lo rechaza con `401` (ver Autenticación).
 
 ### JSON Patch
@@ -143,7 +165,7 @@ Repartido según quién conoce mejor el código del que depende cada rama, y equ
 | Rama | Responsable | Contenido | Ampliación (fase 4) |
 |---|---|---|---|
 | `feature/aportacion` | Pablo Mouriño (`Pablomou6`) | `Aportacion`, `MetodoPago`, `EstadoAportacion`; `POST /grupos/{id}/aportaciones` con `Idempotency-Key`; flujo manual por `PATCH` con transiciones validadas; total del bote calculado | Opcional, si da tiempo: Stripe Checkout en modo test, webhooks y `EventoPago` |
-| `feature/regalo` | Pablo Collazo (`pablocoollazo`) | `Regalo` (`PUT/GET/DELETE /grupos/{id}/regalo`), `HistorialPrecio` (`GET .../regalo/historial-precios`), `AlertaPrecio` (CRUD, una por usuario y regalo) | Scheduler que actualiza precios y dispara alertas |
+| `feature/regalo` ✅ | Pablo Collazo (`pablocoollazo`) | `Regalo` (`PUT/GET/DELETE /grupos/{id}/regalo`), `HistorialPrecio` (`GET .../regalo/historial-precios`), `AlertaPrecio` (CRUD, una por usuario y regalo). Ver [Reglas del regalo](#reglas-del-regalo) | Scheduler que actualiza precios y dispara alertas |
 
 El autor de grupo hace aportación porque esta depende de `Grupo`/`MiembroGrupo` (pertenencia, estado `ABIERTO`, creador como confirmador). Regalo solo necesita que el grupo exista.
 
@@ -181,7 +203,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 |---|---|---|
 | 0. Base | Proyecto Spring Boot + Postgres | ✅ Hecho |
 | 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Mergeado (PRs #2–#6); flecos pendientes repartidos en fase 2 |
-| 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | 🔲 Pendiente |
+| 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | 🔄 En curso: `feature/regalo` terminada (con `RegaloServiceTest` y `AlertaPrecioServiceTest`); falta `feature/aportacion` |
 | 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔲 Pendiente |
 | 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔲 Pendiente |
 | 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |

@@ -1,0 +1,155 @@
+### Antes: login de John (primera petición) y de Jane (última) en tokens.http
+### Ejecutar en orden: las peticiones dependen del estado que dejan las anteriores
+
+### Login como Alice, que no es miembro del grupo 1 (204). Guarda tokenAlice
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "alice.johnson@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("tokenAlice", response.headers.valueOf("Authorization"));
+%}
+
+### Ver el regalo del grupo 1 como John, el creador (200)
+GET http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+
+### Ver el regalo como Jane, que es miembro (200)
+GET http://localhost:8080/grupos/1/regalo
+Authorization: {{tokenJane}}
+
+### Ver el regalo como Alice, que no es miembro (403)
+GET http://localhost:8080/grupos/1/regalo
+Authorization: {{tokenAlice}}
+
+### Ver el regalo de un grupo que no existe (404)
+GET http://localhost:8080/grupos/999/regalo
+Authorization: {{token}}
+
+### Ver el regalo sin token (401)
+GET http://localhost:8080/grupos/1/regalo
+
+### Historial de precios como Jane, que es miembro (200, 3 precios ordenados de más antiguo a más reciente)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{tokenJane}}
+
+### Historial como Alice, que no es miembro (403)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{tokenAlice}}
+
+### Historial de un grupo que no existe (404)
+GET http://localhost:8080/grupos/999/regalo/historial-precios
+Authorization: {{token}}
+
+### Reemplazar el regalo con otro precio (200, cambia fechaUltimaActualizacion)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://www.amazon.es/dp/B0EXAMPLE",
+  "nombre": "Auriculares inalámbricos",
+  "tienda": "Amazon",
+  "precioActual": 80.00
+}
+
+### Historial tras cambiar el precio (200, 4 precios: el último es 80.00)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
+
+### Reemplazar con el mismo precio escrito sin decimales (200, fechaUltimaActualizacion NO cambia; tienda pasa a null y moneda a EUR)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://www.amazon.es/dp/B0EXAMPLE",
+  "nombre": "Auriculares inalámbricos (negros)",
+  "precioActual": 80
+}
+
+### Historial tras reemplazar con el mismo precio (200, siguen 4 precios)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
+
+### Reemplazar como Jane, que es miembro pero no creadora (403)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{tokenJane}}
+Content-Type: application/json
+
+{
+  "url": "https://www.amazon.es/dp/B0OTRO"
+}
+
+### Reemplazar en un grupo que no existe (404)
+PUT http://localhost:8080/grupos/999/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://www.amazon.es/dp/B0OTRO"
+}
+
+### Datos inválidos: url que no es URL, precio negativo, moneda mal (400)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "url": "esto no es una url",
+  "precioActual": -5,
+  "moneda": "euros"
+}
+
+### Sin url, que es obligatoria (400)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "nombre": "Sin enlace"
+}
+
+### Borrar el regalo como Jane (403)
+DELETE http://localhost:8080/grupos/1/regalo
+Authorization: {{tokenJane}}
+
+### Borrar el regalo como John (204)
+DELETE http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+
+### Ver el regalo después de borrarlo (404)
+GET http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+
+### Historial con el regalo borrado (404)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
+
+### Alertas con el regalo borrado (404; la alerta de Jane del seed se borró con el regalo)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenJane}}
+
+### Borrarlo otra vez (404)
+DELETE http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+
+### Crear el regalo de nuevo con PUT (201 + Location)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://www.pccomponentes.com/auriculares",
+  "tienda": "PcComponentes",
+  "precioActual": 85.00,
+  "moneda": "EUR"
+}
+
+### Historial del regalo recreado (200, solo 1 precio: 85.00; el historial anterior se borró con el regalo)
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
