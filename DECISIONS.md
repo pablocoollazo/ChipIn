@@ -90,7 +90,14 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - En otro caso, `403`.
   - El creador no puede salirse → `409` (dejaría el grupo sin organizador).
   - Un miembro con aportaciones no puede salir ni ser expulsado → `409`, por coherencia con el borrado de usuarios.
-- **Estados** (`ABIERTO`, `CERRADO`, `COMPLETADO`): los cambia el creador a mano con `PATCH /grupos/{id}`; nada cambia solo, ni siquiera al alcanzar `importe_objetivo` (decidir qué pasa con las aportaciones pendientes complicaría el modelo). Solo se aceptan aportaciones nuevas con el grupo `ABIERTO`, y `COMPLETADO` es final.
+- **Estados** (`ABIERTO`, `CERRADO`, `COMPLETADO`): los cambia el creador a mano con `PATCH /grupos/{id}`; nada cambia solo, ni siquiera al alcanzar `importe_objetivo` (decidir qué pasa con las aportaciones pendientes complicaría el modelo).
+  - Solo avanzan, `ABIERTO` → `CERRADO` → `COMPLETADO`, sin saltos ni vuelta atrás; `COMPLETADO` es final. Cualquier otra transición → `409`. Dejar el mismo estado no es una transición. Las reglas están en `EstadoGrupo.puedePasarA`.
+  - `ABIERTO` acepta miembros y aportaciones nuevos; `CERRADO` no acepta ninguno de los dos (unirse → `409`).
+  - Se eliminó `CANCELADO`, que estaba en el modelo inicial.
+- **`PATCH /grupos/{id}`** (JSON Patch): solo el creador (`403` si no). Admite `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`; cualquier otra ruta → `400`. Orden de comprobación `404` → `403` → `400` → `409` (transición).
+  - `estado` es de solo lectura en `GrupoDTO` (no se manda al crear), así que se lee aparte del documento parcheado; `null` o un valor que no existe → `400`.
+  - `fechaLimite` (`@FutureOrPresent`) solo se valida si el patch la cambia: una fecha que ya pasó no debe impedir cambiar, por ejemplo, el nombre.
+- **Cuota asignada**: `PATCH /grupos/{id}/miembros/{usuarioId}` (JSON Patch), solo el creador. Solo admite `/cuotaAsignada`: con `replace` debe ser positiva, y con `remove` se quita (queda `null`). Orden `404` (grupo) → `403` (no miembro) → `404` (miembro) → `403` (no creador) → `400`.
 - **Total recaudado**: campo `totalRecaudado` en `GrupoDTO`, calculado con una consulta `SUM` sobre las aportaciones `CONFIRMADA`/`COMPLETADA`. No se guarda como columna ni tiene endpoint propio: el frontend siempre lo muestra junto al grupo.
 
 ### Modificación y borrado de usuarios
@@ -114,7 +121,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Solo campos de primer nivel (`/nombre`); rutas anidadas o de arrays → `400`.
   - `replace` y `remove` exigen que el campo exista; `add` y `replace` exigen `value`.
 - Uso desde un servicio: convertir el DTO a `ObjectNode` con el `JsonMapper`, aplicar `JsonPatch.aplicar`, convertir de vuelta al DTO, y validar. Cada servicio decide qué rutas son modificables (lista blanca), para que no se pueda tocar `id`, fechas o campos que gestiona el servidor. Ejemplo: `UsuarioService.patch`.
-- Pensada para reutilizarse en `PATCH /grupos/{id}` y en las transiciones de `Aportacion`.
+- Se usa en `UsuarioService.patch`, `GrupoService.patchGrupo` y `GrupoService.patchMiembro`; queda reutilizarla en las transiciones de `Aportacion`.
 
 ## Reglas de diseño REST (Tema 3 de la asignatura)
 

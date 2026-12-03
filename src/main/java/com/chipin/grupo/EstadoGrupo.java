@@ -1,13 +1,21 @@
 package com.chipin.grupo;
 
-// Enum para establecer los estados posibles de un grupo.
-// ABIERTO: El grupo está abierto y aceptando nuevos miembros.
-// CERRADO: El grupo está cerrado y no acepta nuevos miembros. Terminó.
-// COMPLETADO: El grupo ha completado su objetivo o actividad, pero no terminó.
-// CANCELADO: El grupo ha sido cancelado y no se llevará a cabo.
+// Estados de un grupo. Los cambia el creador a mano con PATCH /grupos/{id} y solo avanzan:
+// ABIERTO -> CERRADO -> COMPLETADO (sin saltos ni vuelta atrás).
+// ABIERTO: acepta nuevos miembros y aportaciones.
+// CERRADO: no acepta nuevos miembros ni aportaciones; la recaudación terminó.
+// COMPLETADO: el creador da por terminada la compra o actividad. Es final.
 public enum EstadoGrupo {
     ABIERTO,
     CERRADO,
-    COMPLETADO,
-    CANCELADO
+    COMPLETADO;
+
+    // Función para comprobar la validez de una transición
+    public boolean puedePasarA(EstadoGrupo nuevo) {
+        return switch (this) {
+            case ABIERTO -> nuevo == CERRADO;
+            case CERRADO -> nuevo == COMPLETADO;
+            case COMPLETADO -> false;
+        };
+    }
 }
