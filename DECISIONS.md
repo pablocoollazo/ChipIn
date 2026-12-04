@@ -46,11 +46,29 @@ Añadida en la rama `feature/auth`, cuando la asignatura llegó a seguridad. Has
 - **Errores 401 en formato Problem Details**: los errores de seguridad ocurren en los filtros, antes de Spring MVC, así que los `@RestControllerAdvice` no los ven. `JwtAuthenticationEntryPoint` los reenvía al `HandlerExceptionResolver` como `NoAutenticadoException`, y así el `ErrorController` sigue siendo el único sitio que da formato al 401.
   - Login fallido: mismo mensaje ("Email o contraseña incorrectos") tanto si el email no existe como si la contraseña es incorrecta, para no revelar qué emails están registrados (enumeración de usuarios).
   - Consecuencia conocida: una ruta inexistente sin token devuelve `401`, no `404`, porque la seguridad se comprueba antes de saber si la ruta existe.
-- **Pendiente: refresh token y logout** (Pablo Collazo, antes del frontend). Con un access token de 15 minutos y sin refresh, el usuario tendría que volver a hacer login cada 15 minutos.
-  - Refresh token guardado en BD, válido 7 días (`chipin.jwt.refresh-ttl`, ya existe), que se rota en cada uso (el anterior deja de valer).
-  - Logout: invalidar el refresh token. El access token no se puede revocar (es sin estado), pero caduca como mucho en 15 minutos.
-  - Las rutas se concretan en su rama, respetando la regla de URLs sin verbos.
-- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 6). Configurarlo en `SeguridadConfig` y exponer la cabecera `Authorization` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea el token de la respuesta `204` del login. En desarrollo no hace falta gracias al proxy de Vite.
+- **Refresh token y logout** (Pablo Collazo, rama `feature/refresh-token`) — 🔄 **propuesta, pendiente de revisar por Pablo Mouriño**. Con un access token de 15 minutos y sin refresh, el usuario tendría que volver a hacer login cada 15 minutos.
+  - **Formato**: el refresh token no es un JWT. Es un valor opaco: 32 bytes aleatorios (`SecureRandom`) en Base64URL. Tiene que poder revocarse, y para eso hay que buscarlo en BD de todas formas, así que firmarlo no aporta nada.
+  - **Almacenamiento**: tabla `refresh_token` (ver DBML). Se guarda solo el SHA-256 en hex (`token_hash`), nunca el token en claro: si se filtrara la BD, los hashes no servirían para renovar sesiones. Se usa SHA-256 y no BCrypt porque el token ya es aleatorio y largo (no hace falta un hash lento), y así se puede buscar por igualdad con un índice único.
+  - Válido 7 días (`chipin.jwt.refresh-ttl`). El access token sigue en 15 minutos.
+  - **Transporte: siempre en la cabecera `Refresh-Token`**, igual que el access token va en `Authorization`. Así el login sigue siendo `204` sin body, como en el proyecto de ejemplo, y el cliente envía y recibe el refresh token siempre de la misma forma.
+  - **Rutas** (las dos son públicas en `SeguridadConfig`, porque el access token puede haber caducado ya):
+
+    | Petición | Respuesta | Qué hace |
+    |---|---|---|
+    | `POST /tokens` (login, body con email y contraseña) | `204` + `Authorization: Bearer …` + `Refresh-Token: …` | Igual que ahora, pero además crea un refresh token |
+    | `POST /refresh-tokens` con cabecera `Refresh-Token` | `204` + `Authorization` + `Refresh-Token` nuevos | Renueva la sesión **rotando**: revoca el refresh token recibido y crea otro |
+    | `DELETE /refresh-tokens` con cabecera `Refresh-Token` | `204` | Logout: revoca ese refresh token |
+
+    - `POST /refresh-tokens` y no `PUT /tokens` ni `/auth/refresh`: sin verbos en la URL, y el `POST` crea un refresh token nuevo (el antiguo se revoca al usarlo). No devuelve `201` + `Location` por lo mismo que el login: el token no se puede consultar con `GET`.
+    - El token va en una cabecera y no en el path (`DELETE /refresh-tokens/{token}`), porque las URLs acaban en los logs del servidor y en el historial.
+  - **Errores**: `401` (`NoAutenticadoException`) si falta la cabecera o si el token no existe, ha caducado o está revocado. El mensaje es el mismo en todos los casos, para no dar pistas.
+  - **Reutilización de un token revocado**: si alguien presenta un refresh token que ya se había rotado, es que dos personas lo tienen, y una de ellas puede ser un atacante. Entonces se revocan **todos** los refresh tokens activos del usuario y se responde `401`, de modo que quien sea tiene que volver a hacer login.
+  - **Logout idempotente**: `DELETE /refresh-tokens` responde `204` aunque el token ya estuviera revocado, no exista o haya caducado (`DELETE` es idempotente y así no se revela si un token es válido). Sin cabecera → `401`.
+  - El access token no se puede revocar (es sin estado), pero caduca en 15 minutos como mucho. Limitación aceptada.
+  - **Borrado de usuario**: `UsuarioService` borra antes sus refresh tokens (`deleteByUsuarioId`), igual que con las alertas de precio, para que no falle la foreign key.
+  - Las filas caducadas o revocadas no se borran. Si da tiempo, se limpian en la fase 4, aprovechando el scheduler de precios.
+  - Descartados: devolver el refresh token en el body (cambiaría el `204` del login, y el frontend tendría dos formas de recibir tokens) y meterlo en una cookie `HttpOnly` (protege mejor contra XSS, pero obliga a configurar CSRF y `SameSite`, que la API no necesita al no tener estado).
+- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 6). Configurarlo en `SeguridadConfig` y exponer las cabeceras `Authorization` y `Refresh-Token` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea los tokens de las respuestas `204`. En desarrollo no hace falta gracias al proxy de Vite.
 
 ## Convención de nombres
 
@@ -184,7 +202,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 
 | Responsable | Pendiente |
 |---|---|
-| Pablo Mouriño | Grupo (rama `feature/grupo-flecos`, ver [Reglas de grupos](#reglas-de-grupos)): visibilidad solo para miembros, `GET /usuarios/{id}/grupos` (mis grupos), `PATCH /grupos/{id}` (JSON Patch, incluido cambio de `estado`), `DELETE /grupos/{id}/miembros/{usuarioId}` (salir o expulsar), asignar `cuota_asignada`; el `Location` de unirse debe apuntar al miembro creado, no a la colección; usar `@UsuarioActual` en `POST /grupos` y `POST /miembros` (quitar `creadorId`/`usuarioId` del body); issue #7 (`fechaUnion` a `null` al unirse) |
+| Pablo Mouriño | ✅ Grupo (rama `feature/grupo-flecos`, PR #15, ver [Reglas de grupos](#reglas-de-grupos)): visibilidad solo para miembros, `GET /usuarios/{id}/grupos` (mis grupos), `PATCH /grupos/{id}` (JSON Patch, incluido cambio de `estado`), `DELETE /grupos/{id}/miembros/{usuarioId}` (salir o expulsar), asignar `cuota_asignada`; el `Location` de unirse debe apuntar al miembro creado, no a la colección; usar `@UsuarioActual` en `POST /grupos` y `POST /miembros` (quitar `creadorId`/`usuarioId` del body); issue #7 (`fechaUnion` a `null` al unirse) |
 | Pablo Collazo | Usuario: ~~`PUT`~~, ~~`DELETE`~~ (rama `feature/usuario-crud`) y ~~`PATCH /usuarios/{id}`~~ con la utilidad compartida de JSON Patch (rama `feature/usuario-patch`) ✅, con tests |
 
 ### Resto de fases
@@ -202,8 +220,8 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0. Base | Proyecto Spring Boot + Postgres | ✅ Hecho |
-| 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Mergeado (PRs #2–#6); flecos pendientes repartidos en fase 2 |
-| 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | 🔄 En curso: `feature/regalo` terminada (con `RegaloServiceTest` y `AlertaPrecioServiceTest`); falta `feature/aportacion` |
+| 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Hecho (PRs #2–#6; flecos en #11, #12 y #15) |
+| 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | 🔄 En curso: `feature/regalo` terminada (con `RegaloServiceTest` y `AlertaPrecioServiceTest`); falta `feature/aportacion`; refresh token y logout en curso (`feature/refresh-token`) |
 | 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔲 Pendiente |
 | 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔲 Pendiente |
 | 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |
