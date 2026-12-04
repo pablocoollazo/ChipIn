@@ -13,16 +13,21 @@ public class AutenticacionService {
     private final UsuarioRepository usuarioRepository;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     @Autowired
     public AutenticacionService(
-            UsuarioRepository usuarioRepository, AuthenticationManager authenticationManager, JwtService jwtService) {
+            UsuarioRepository usuarioRepository,
+            AuthenticationManager authenticationManager,
+            JwtService jwtService,
+            RefreshTokenService refreshTokenService) {
         this.usuarioRepository = usuarioRepository;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
     }
 
-    public String login(AutenticacionDTO autenticacionDTO) throws NoAutenticadoException {
+    public TokensDTO login(AutenticacionDTO autenticacionDTO) throws NoAutenticadoException {
         try {
             UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken =
                     new UsernamePasswordAuthenticationToken(autenticacionDTO.email(), autenticacionDTO.password());
@@ -33,6 +38,8 @@ public class AutenticacionService {
         Usuario usuario = usuarioRepository
                 .findByEmail(autenticacionDTO.email())
                 .orElseThrow(() -> new NoAutenticadoException("Email o contraseña incorrectos"));
-        return jwtService.generateToken(usuario.getId());
+        String accessToken = jwtService.generateToken(usuario.getId());
+        String refreshToken = refreshTokenService.crear(usuario);
+        return new TokensDTO(accessToken, refreshToken);
     }
 }
