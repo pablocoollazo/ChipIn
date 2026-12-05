@@ -73,6 +73,8 @@ public class SeguridadConfig {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.DELETE, "/refresh-tokens")
                                 .permitAll()
+                                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+                                .permitAll()
                                 .requestMatchers("/error")
                                 .permitAll()
                                 .anyRequest()

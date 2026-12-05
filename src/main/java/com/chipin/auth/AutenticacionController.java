@@ -1,5 +1,6 @@
 package com.chipin.auth;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -20,6 +21,7 @@ public class AutenticacionController {
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @SecurityRequirements({})
     public ResponseEntity<Void> create(@RequestBody @Valid AutenticacionDTO credenciales)
             throws NoAutenticadoException {
         TokensDTO tokens = autenticacionService.login(credenciales);

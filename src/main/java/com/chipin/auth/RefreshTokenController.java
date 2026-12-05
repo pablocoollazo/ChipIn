@@ -1,5 +1,6 @@
 package com.chipin.auth;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,6 +14,7 @@ public class RefreshTokenController {
     }
 
     @PostMapping
+    @SecurityRequirements({})
     public ResponseEntity<Void> renovar(@RequestHeader(name = "Refresh-Token", required = false) String refreshToken)
             throws NoAutenticadoException {
         if (refreshToken == null || refreshToken.isBlank()) {
@@ -28,6 +30,7 @@ public class RefreshTokenController {
     }
 
     @DeleteMapping
+    @SecurityRequirements({})
     public ResponseEntity<Void> revocar(@RequestHeader(name = "Refresh-Token", required = false) String refreshToken)
             throws NoAutenticadoException {
         if (refreshToken == null || refreshToken.isBlank()) {
