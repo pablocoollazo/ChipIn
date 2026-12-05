@@ -9,6 +9,7 @@ Content-Type: application/json
 
 > {%
     client.global.set("token", response.headers.valueOf("Authorization"));
+    client.global.set("refreshToken", response.headers.valueOf("Refresh-Token"));
 %}
 
 ### Usar el token en una ruta protegida (200)
@@ -61,3 +62,82 @@ Content-Type: application/json
 > {%
     client.global.set("tokenJane", response.headers.valueOf("Authorization"));
 %}
+
+# --- Refresh token y logout ---
+# Ejecutar en orden. Empieza con un login nuevo para partir de un refresh token sin usar.
+
+### Login (204). Guarda el access token y el refresh token
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "john.doe@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("token", response.headers.valueOf("Authorization"));
+    client.global.set("refreshToken", response.headers.valueOf("Refresh-Token"));
+    client.global.set("refreshTokenAntiguo", response.headers.valueOf("Refresh-Token"));
+%}
+
+### Renovar la sesión (204). Devuelve tokens nuevos y el refresh token anterior deja de valer
+POST http://localhost:8080/refresh-tokens
+Refresh-Token: {{refreshToken}}
+
+> {%
+    client.global.set("token", response.headers.valueOf("Authorization"));
+    client.global.set("refreshToken", response.headers.valueOf("Refresh-Token"));
+%}
+
+### El nuevo access token funciona (200)
+GET http://localhost:8080/usuarios
+Authorization: {{token}}
+
+### Reutilizar el refresh token ya rotado (401). Se detecta la reutilización y se revocan todos los del usuario
+POST http://localhost:8080/refresh-tokens
+Refresh-Token: {{refreshTokenAntiguo}}
+
+### Ni siquiera el refresh token más reciente vale ya (401): hay que volver a hacer login
+POST http://localhost:8080/refresh-tokens
+Refresh-Token: {{refreshToken}}
+
+### Renovar sin cabecera (401)
+POST http://localhost:8080/refresh-tokens
+
+### Renovar con un refresh token inventado (401)
+POST http://localhost:8080/refresh-tokens
+Refresh-Token: noexiste
+
+### Login otra vez (204) para probar el logout
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "john.doe@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("token", response.headers.valueOf("Authorization"));
+    client.global.set("refreshToken", response.headers.valueOf("Refresh-Token"));
+%}
+
+### Logout (204): revoca el refresh token
+DELETE http://localhost:8080/refresh-tokens
+Refresh-Token: {{refreshToken}}
+
+### Logout repetido (204): DELETE es idempotente
+DELETE http://localhost:8080/refresh-tokens
+Refresh-Token: {{refreshToken}}
+
+### Logout con un refresh token inventado (204): no revela si existía
+DELETE http://localhost:8080/refresh-tokens
+Refresh-Token: noexiste
+
+### Logout sin cabecera (401)
+DELETE http://localhost:8080/refresh-tokens
+
+### Renovar tras el logout (401)
+POST http://localhost:8080/refresh-tokens
+Refresh-Token: {{refreshToken}}
