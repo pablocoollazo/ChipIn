@@ -14,7 +14,7 @@ Proyecto de una asignatura de 4,5 créditos, hecho en pareja. No es un TFG: alca
 - DTOs desde el principio en las respuestas del controller (evita `StackOverflowError` por relaciones bidireccionales al serializar con Jackson).
 - Paquetes transversales, fuera de las features:
   - `auth/`: todo lo de "quién hace la petición": login (`AutenticacionController`, `AutenticacionService`, `AutenticacionDTO`), JWT (`JwtService`, `JwtAuthenticationFilter`, `JwtAuthenticationEntryPoint`), `@UsuarioActual` + `UsuarioActualResolver`, `NoAutenticadoException` y `SinPermisoException`. Separado para que el cambio de cabecera provisional a JWT solo tocara este paquete (y así fue: ningún controller cambió).
-  - `config/`: solo configuración de Spring (`SeguridadConfig`, `WebConfig`, `ErrorController`).
+  - `config/`: solo configuración de Spring (`SeguridadConfig`, `WebConfig`, `ErrorController`, `OpenApiConfig`).
   - `patch/`: utilidad de JSON Patch compartida por todos los `PATCH` (ver [JSON Patch](#json-patch)). Su `PatchInvalidoException` la convierte en `400` el `ErrorController`.
 - Errores: cada feature tiene su propio `@RestControllerAdvice` en su paquete (`UsuarioErrorHandler`, `GrupoErrorHandler`…), para no editar los dos el mismo fichero. `ErrorController` se queda con el `401`/`403` y con los errores propios de Spring (validación, JSON mal formado, `405`, `415`…), y es el único que hereda de `ResponseEntityExceptionHandler`; si lo heredaran varios, competirían por los mismos errores.
 - **Dependencias entre servicios**: un servicio inyecta **otro servicio** cuando necesita una regla de negocio que ya está escrita allí (permisos, validaciones, cálculos), para no duplicarla; e inyecta un **repositorio** cuando solo necesita datos (leer, comprobar, guardar o borrar filas).
@@ -22,7 +22,10 @@ Proyecto de una asignatura de 4,5 créditos, hecho en pareja. No es un TFG: alca
   - Señal de que toca inyectar el servicio: estar copiando un `if` que ya existe en otro.
 - **Transacciones**: los métodos que escriben usan `@Transactional(rollbackFor = Exception.class)`. Por defecto Spring solo deshace con excepciones no comprobadas, y las del proyecto son comprobadas (`extends Exception`).
 - Contraseñas hasheadas con BCrypt desde el principio (`usuario.password_hash` no nulo), antes incluso de tener Spring Security, para no tener que migrar datos ni cambiar el esquema al añadirlo.
-- **Documentación de la API con Swagger/OpenAPI** (springdoc), en la fase 3. Hay que dejar públicas en `SeguridadConfig` las rutas `/v3/api-docs/**` y `/swagger-ui/**` y declarar el esquema Bearer JWT, para poder probar los endpoints protegidos desde Swagger UI con el botón "Authorize".
+- **Documentación de la API con Swagger/OpenAPI** (springdoc 3.x, la rama compatible con Spring Boot 4), en la fase 3. Swagger UI en `localhost:8080/swagger-ui.html` y la especificación en `/v3/api-docs`; esas rutas (y `/swagger-ui/**`) son públicas en `SeguridadConfig`.
+  - La configuración común está en `config/OpenApiConfig`: datos generales de la API (`@OpenAPIDefinition`) y el esquema de seguridad `jwt` (HTTP bearer). Para probar un endpoint protegido: login en `POST /tokens`, copiar el token de la cabecera `Authorization` **sin** el prefijo `Bearer ` y pegarlo en "Authorize".
+  - **Seguridad global**: todos los endpoints exigen `jwt` por defecto. Los públicos lo anulan con `@SecurityRequirements` vacío en el método (`POST /usuarios`, `POST /tokens`). Al revés (marcar uno a uno los protegidos) un olvido haría que la documentación mintiera; así, un olvido solo deja un candado de más.
+  - **`@UsuarioActual` oculto**: springdoc no conoce el `UsuarioActualResolver` y lo mostraría como query param obligatorio. `OpenApiConfig` lo ignora en un bloque `static` (`SpringDocUtils.getConfig().addAnnotationsToIgnore(...)`), así que no hay que ocultarlo endpoint a endpoint.
   - Cada uno anota sus propios controllers. Las anotaciones se pueden generar con IA, pero se revisan: deben quedar documentados los DTOs y todos los códigos de respuesta (`403`, `409`…), porque el frontend se construye a partir de esta especificación.
 - **Frontend con ayuda de IA**: el foco de la asignatura es el backend REST, así que el frontend React se desarrolla apoyándose en herramientas de IA para no quitar tiempo al backend. Se declara aquí por transparencia.
   - Herramienta: Claude Code, trabajando sobre la especificación OpenAPI y no sobre suposiciones. La salida de `GET /v3/api-docs` se guarda en `docs/openapi.json` y se regenera cuando cambia la API.
@@ -204,7 +207,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 0. Base | Proyecto Spring Boot + Postgres | ✅ Hecho |
 | 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Mergeado (PRs #2–#6); flecos pendientes repartidos en fase 2 |
 | 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | 🔄 En curso: `feature/regalo` terminada (con `RegaloServiceTest` y `AlertaPrecioServiceTest`); falta `feature/aportacion` |
-| 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔲 Pendiente |
+| 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔄 En curso: configuración de Swagger hecha (`feature/swagger`); faltan las anotaciones de los controllers y los tests |
 | 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔲 Pendiente |
 | 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |
 | 6. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |
