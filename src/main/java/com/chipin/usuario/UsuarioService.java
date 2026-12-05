@@ -1,5 +1,6 @@
 package com.chipin.usuario;
 
+import com.chipin.auth.RefreshTokenRepository;
 import com.chipin.auth.SinPermisoException;
 import com.chipin.grupo.GrupoRepository;
 import com.chipin.grupo.MiembroGrupoRepository;
@@ -35,6 +36,7 @@ public class UsuarioService {
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final AlertaPrecioRepository alertaPrecioRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     /** Campos que un PATCH puede tocar. id y fechaRegistro los pone el servidor. */
     private static final Set<String> CAMPOS_MODIFICABLES = Set.of("/nombre", "/email", "/password");
@@ -47,7 +49,8 @@ public class UsuarioService {
             MiembroGrupoRepository miembroGrupoRepository,
             JsonMapper jsonMapper,
             Validator validator,
-            AlertaPrecioRepository alertaPrecioRepository) {
+            AlertaPrecioRepository alertaPrecioRepository,
+            RefreshTokenRepository refreshTokenRepository) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.grupoRepository = grupoRepository;
@@ -55,6 +58,7 @@ public class UsuarioService {
         this.jsonMapper = jsonMapper;
         this.validator = validator;
         this.alertaPrecioRepository = alertaPrecioRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
     }
 
     public Page<UsuarioDTO> get(PageRequest page) {
@@ -166,6 +170,7 @@ public class UsuarioService {
         }
 
         alertaPrecioRepository.deleteByUsuarioId(id);
+        refreshTokenRepository.deleteByUsuarioId(id);
         miembroGrupoRepository.deleteByUsuarioId(id);
         usuarioRepository.deleteById(id);
     }

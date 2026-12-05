@@ -30,6 +30,19 @@ Table usuario {
   fecha_registro timestamp [not null, default: `now()`]
 }
 
+Table refresh_token {
+  id bigint [pk, increment]
+  usuario_id bigint [not null, ref: > usuario.id]
+  token_hash varchar(64) [not null, unique, note: 'SHA-256 en hex del token opaco; nunca se guarda el token en claro']
+  fecha_creacion timestamp [not null, default: `now()`]
+  fecha_expiracion timestamp [not null, note: 'fecha_creacion + chipin.jwt.refresh-ttl (7 días)']
+  fecha_revocacion timestamp [note: 'Al rotarlo o en logout; null si sigue vivo. Reusar uno revocado = robo → revocar todos los del usuario']
+
+  indexes {
+    usuario_id
+  }
+}
+
 Table grupo {
   id bigint [pk, increment]
   nombre varchar(100) [not null]
