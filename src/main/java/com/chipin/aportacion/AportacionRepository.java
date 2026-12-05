@@ -1,0 +1,31 @@
+package com.chipin.aportacion;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+public interface AportacionRepository extends JpaRepository<Aportacion, Long> {
+    // Metemos idempotencia, de forma que si ya existe una aportación con esta clave, se devuelve
+    // Esto evita que un reintento de aportación (usa misma clave) quede duplicado cuando ya se aceptara el 1ro
+    Optional<Aportacion> findByClaveIdempotencia(String claveIdempotencia);
+
+    // Se busca por id y grupo, de forma que una aportación de otro grupo da 404 aunque exista
+    Optional<Aportacion> findByIdAndGrupoId(Long id, Long grupoId);
+
+    // Aportaciones de un grupo paginadas
+    Page<Aportacion> findByGrupoId(Long grupoId, Pageable pageable);
+
+    // Para al salir o ser expulsado de un grupo teniendo aportaciones
+    boolean existsByGrupoIdAndUsuarioId(Long grupoId, Long usuarioId);
+
+    // El total recaudado es la suma de las aportaciones confirmadas del grupo (0 si no hay ninguna).
+    // Si hacemos stripe, se añadirán las completadas. Coalesce devuelve el primer arg no nulo (importe calculado, 0)
+    @Query("select coalesce(sum(a.importe), 0) from Aportacion a "
+            + "where a.grupo.id = :grupoId and a.estado = com.chipin.aportacion.EstadoAportacion.CONFIRMADA")
+    BigDecimal sumarConfirmadas(@Param("grupoId") Long grupoId);
+}
