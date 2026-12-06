@@ -56,4 +56,19 @@ public class UsuarioErrorHandler {
 
         return ErrorResponse.builder(ex, problemDetail).build();
     }
+
+    @ExceptionHandler(UsuarioConAportacionesException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(UsuarioConAportacionesException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("Usuario con aportaciones");
+        problemDetail.setDetail(
+                "El usuario con id " + ex.getId() + " tiene aportaciones en algún grupo y no se puede borrar");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "usuario-con-aportaciones")
+                .build()
+                .toUri());
+
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
 }

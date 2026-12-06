@@ -24,6 +24,9 @@ public interface AportacionRepository extends JpaRepository<Aportacion, Long> {
     // Para al salir o ser expulsado de un grupo teniendo aportaciones
     boolean existsByGrupoIdAndUsuarioId(Long grupoId, Long usuarioId);
 
+    // Para no borrar un usuario con aportaciones en cualquier grupo (409 en UsuarioService.delete)
+    boolean existsByUsuarioId(Long usuarioId);
+
     // El total recaudado es la suma de las aportaciones confirmadas del grupo (0 si no hay ninguna).
     // Si hacemos stripe, se añadirán las completadas. Coalesce devuelve el primer arg no nulo (importe calculado, 0)
     @Query("select coalesce(sum(a.importe), 0) from Aportacion a "

@@ -1,5 +1,6 @@
 package com.chipin.usuario;
 
+import com.chipin.aportacion.AportacionRepository;
 import com.chipin.auth.RefreshTokenRepository;
 import com.chipin.auth.SinPermisoException;
 import com.chipin.grupo.GrupoRepository;
@@ -37,6 +38,7 @@ public class UsuarioService {
     private final Validator validator;
     private final AlertaPrecioRepository alertaPrecioRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final AportacionRepository aportacionRepository;
 
     /** Campos que un PATCH puede tocar. id y fechaRegistro los pone el servidor. */
     private static final Set<String> CAMPOS_MODIFICABLES = Set.of("/nombre", "/email", "/password");
@@ -50,7 +52,8 @@ public class UsuarioService {
             JsonMapper jsonMapper,
             Validator validator,
             AlertaPrecioRepository alertaPrecioRepository,
-            RefreshTokenRepository refreshTokenRepository) {
+            RefreshTokenRepository refreshTokenRepository,
+            AportacionRepository aportacionRepository) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.grupoRepository = grupoRepository;
@@ -59,6 +62,7 @@ public class UsuarioService {
         this.validator = validator;
         this.alertaPrecioRepository = alertaPrecioRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.aportacionRepository = aportacionRepository;
     }
 
     public Page<UsuarioDTO> get(PageRequest page) {
@@ -156,7 +160,8 @@ public class UsuarioService {
 
     @Transactional
     public void delete(Long id, Long usuarioActual)
-            throws UsuarioNoEncontradoException, SinPermisoException, UsuarioConGruposException {
+            throws UsuarioNoEncontradoException, SinPermisoException, UsuarioConGruposException,
+            UsuarioConAportacionesException {
         if (!usuarioRepository.existsById(id)) {
             throw new UsuarioNoEncontradoException(id);
         }
@@ -167,6 +172,11 @@ public class UsuarioService {
 
         if (grupoRepository.existsByCreadorId(id)) {
             throw new UsuarioConGruposException(id);
+        }
+
+        // Sus aportaciones forman parte del bote de otras personas: no se borran
+        if (aportacionRepository.existsByUsuarioId(id)) {
+            throw new UsuarioConAportacionesException(id);
         }
 
         alertaPrecioRepository.deleteByUsuarioId(id);

@@ -288,6 +288,10 @@ Authorization: {{token}}
 DELETE http://localhost:8080/grupos/1/miembros/2
 Authorization: {{tokenJane}}
 
+### Ni borrar su usuario (409)
+DELETE http://localhost:8080/usuarios/2
+Authorization: {{tokenJane}}
+
 ### John cierra el grupo (200, CERRADO)
 PATCH http://localhost:8080/grupos/1
 Authorization: {{token}}

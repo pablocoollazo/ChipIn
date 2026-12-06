@@ -1,5 +1,8 @@
 package com.chipin.usuario;
 
+import com.chipin.aportacion.AportacionDTO;
+import com.chipin.aportacion.AportacionService;
+import com.chipin.aportacion.MetodoPago;
 import com.chipin.auth.SinPermisoException;
 import com.chipin.grupo.MiembroGrupoId;
 import com.chipin.grupo.MiembroGrupoRepository;
@@ -14,6 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.node.StringNode;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,6 +50,9 @@ class UsuarioServiceTest {
 
     @Autowired
     private AlertaPrecioRepository alertaPrecioRepository;
+
+    @Autowired
+    private AportacionService aportacionService;
 
     private static UsuarioDTO datos(String nombre, String email, String password) {
         return new UsuarioDTO(null, nombre, email, password, null);
@@ -235,6 +242,20 @@ class UsuarioServiceTest {
 
         assertTrue(usuarioRepository.existsById(JOHN));
         assertTrue(miembroGrupoRepository.existsById(new MiembroGrupoId(1L, JOHN)));
+    }
+
+    @Test
+    void deleteDeUsuarioConAportacionesLanza409YNoBorraNada() throws Exception {
+        AportacionDTO aportacion = new AportacionDTO(null, null, null, new BigDecimal("10.00"), MetodoPago.MANUAL,
+                null, null, null, null, null);
+        aportacionService.create(1L, aportacion, "test-jane", JANE);
+
+        assertThrows(UsuarioConAportacionesException.class, () -> usuarioService.delete(JANE, JANE));
+
+        // Se comprueba antes de borrar nada: siguen su usuario, su membresía y su alerta
+        assertTrue(usuarioRepository.existsById(JANE));
+        assertTrue(miembroGrupoRepository.existsById(new MiembroGrupoId(1L, JANE)));
+        assertEquals(1, alertaPrecioRepository.count());
     }
 
     @Test

@@ -98,7 +98,7 @@ Usuario ──< MiembroGrupo >── Grupo ──(1:1 opcional)── Regalo ─
   - Manual (Bizum/efectivo): `PENDIENTE → MARCADA_PAGADA → CONFIRMADA/RECHAZADA` (autoreporte del pagador + confirmación del organizador).
   - Automático (Stripe, modo test): `PENDIENTE → PROCESANDO → COMPLETADA/FALLIDA/REEMBOLSADA` (confirmación vía webhook). **Opcional**: solo si da tiempo en la fase 4; el flujo manual es el obligatorio.
   - `clave_idempotencia` (única): guarda el header `Idempotency-Key` del `POST`. Si el cliente reintenta con la misma clave, se devuelve la aportación existente en vez de crear otra.
-  - El bote de un grupo es la suma de `importe` de sus aportaciones en estado `CONFIRMADA` o `COMPLETADA`. No se guarda como columna.
+  - El bote de un grupo es la suma de `importe` de sus aportaciones en estado `CONFIRMADA` (y `COMPLETADA` si se hace Stripe; ese estado aún no existe en `EstadoAportacion`). No se guarda como columna.
 - **EventoPago**: log de webhooks de Stripe con `id_evento_externo` único, para no procesar el mismo pago dos veces (idempotencia). Solo se implementa si se hace Stripe (opcional).
 
 ### Por qué no Stripe Connect
@@ -114,16 +114,41 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Si quien llama es el creador, expulsa a ese miembro.
   - En otro caso, `403`.
   - El creador no puede salirse → `409` (dejaría el grupo sin organizador).
-  - Un miembro con aportaciones no puede salir ni ser expulsado → `409`, por coherencia con el borrado de usuarios.
+  - Un miembro con aportaciones en ese grupo (en cualquier estado, también rechazadas) no puede salir ni ser expulsado → `409`, por coherencia con el borrado de usuarios.
 - **Estados** (`ABIERTO`, `CERRADO`, `COMPLETADO`): los cambia el creador a mano con `PATCH /grupos/{id}`; nada cambia solo, ni siquiera al alcanzar `importe_objetivo` (decidir qué pasa con las aportaciones pendientes complicaría el modelo).
   - Solo avanzan, `ABIERTO` → `CERRADO` → `COMPLETADO`, sin saltos ni vuelta atrás; `COMPLETADO` es final. Cualquier otra transición → `409`. Dejar el mismo estado no es una transición. Las reglas están en `EstadoGrupo.puedePasarA`.
-  - `ABIERTO` acepta miembros y aportaciones nuevos; `CERRADO` no acepta ninguno de los dos (unirse → `409`).
+  - `ABIERTO` acepta miembros y aportaciones nuevos; `CERRADO` no acepta ninguno de los dos (unirse o aportar → `409`).
   - Se eliminó `CANCELADO`, que estaba en el modelo inicial.
 - **`PATCH /grupos/{id}`** (JSON Patch): solo el creador (`403` si no). Admite `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`; cualquier otra ruta → `400`. Orden de comprobación `404` → `403` → `400` → `409` (transición).
   - `estado` es de solo lectura en `GrupoDTO` (no se manda al crear), así que se lee aparte del documento parcheado; `null` o un valor que no existe → `400`.
   - `fechaLimite` (`@FutureOrPresent`) solo se valida si el patch la cambia: una fecha que ya pasó no debe impedir cambiar, por ejemplo, el nombre.
 - **Cuota asignada**: `PATCH /grupos/{id}/miembros/{usuarioId}` (JSON Patch), solo el creador. Solo admite `/cuotaAsignada`: con `replace` debe ser positiva, y con `remove` se quita (queda `null`). Orden `404` (grupo) → `403` (no miembro) → `404` (miembro) → `403` (no creador) → `400`.
-- **Total recaudado**: campo `totalRecaudado` en `GrupoDTO`, calculado con una consulta `SUM` sobre las aportaciones `CONFIRMADA`/`COMPLETADA`. No se guarda como columna ni tiene endpoint propio: el frontend siempre lo muestra junto al grupo.
+- **Total recaudado**: campo `totalRecaudado` en `GrupoDTO`, calculado con una consulta `SUM` sobre las aportaciones `CONFIRMADA` (`AportacionRepository.sumarConfirmadas`). No se guarda como columna ni tiene endpoint propio: el frontend siempre lo muestra junto al grupo.
+  - En mis grupos se calculan los totales de toda la página en una sola consulta agrupada (`sumarConfirmadasPorGrupo`), en vez de una por grupo (problema N+1). Los grupos sin aportaciones confirmadas no salen en esa consulta: su total es `0`.
+
+### Reglas de aportaciones
+
+- **Rutas**: `/grupos/{id}/aportaciones` (`POST` y `GET` paginado) y `/grupos/{id}/aportaciones/{aportacionId}` (`GET` y `PATCH`). No hay `PUT` ni `DELETE`: una aportación forma parte del historial del bote, y si es errónea el creador la rechaza.
+- **Visibilidad**: todos los miembros ven todas las aportaciones del grupo; cualquier otro usuario, `403`. Orden `404` (grupo) → `403` → `404` (aportación). Una aportación de otro grupo da `404` aunque exista (`findByIdAndGrupoId`).
+- **Listado**: paginado con `page`, `size` y `sort` (por defecto `-fechaCreacion`, las más recientes primero), igual que mis grupos.
+- **Crear** (`POST`): quien aporta es el usuario del token, y la aportación empieza en `PENDIENTE`.
+  - Solo `MANUAL`; `AUTOMATICO` → `400` hasta que exista el flujo de Stripe.
+  - `importe` positivo (como mucho 8 enteros y 2 decimales). No tiene que coincidir con la cuota asignada, y un miembro puede aportar varias veces.
+  - Solo con el grupo `ABIERTO`; si no, `409`.
+  - Orden `404` → `403` → `400` → clave de idempotencia → `409` (grupo no abierto).
+  - `201` + `Location` si se crea; `200` si es un reintento. El servicio devuelve `AportacionService.ResultadoCrear` para que el controller sepa cuál de los dos, como `ResultadoGuardar` en regalo.
+- **`Idempotency-Key`**: cabecera obligatoria (`400` si falta, está vacía o pasa de 64 caracteres, el tamaño de la columna).
+  - Misma clave, mismo usuario y mismo grupo → `200` con la aportación existente, sin crear otra. Se comprueba antes que el estado del grupo: si el grupo se cerró después, el reintento sigue devolviendo la original.
+  - Clave ya usada por otro usuario o en otro grupo → `409`.
+  - Limitación conocida: si llegan a la vez dos peticiones con la misma clave, ninguna ve a la otra y la segunda choca con el `unique` de la columna → `500`. La aportación nunca se duplica; solo se pierde el `200` en ese caso. Resolverlo (capturar la violación y volver a leer) no compensa para el alcance del proyecto.
+- **Cambiar el estado** (`PATCH`, JSON Patch): solo admite `/estado`; otra ruta, `null` o un estado que no existe → `400`.
+  - Marcarla como pagada solo puede quien aporta; confirmarla o rechazarla, solo el creador del grupo. Si no → `403`.
+  - Transiciones: `PENDIENTE` → `MARCADA_PAGADA` → `CONFIRMADA` o `RECHAZADA`, que son finales. Cualquier otra → `409`. Dejar el mismo estado no es una transición (`200` sin cambios). Las reglas están en `EstadoAportacion.puedePasarA`.
+  - Con el grupo `CERRADO` sí se puede: cerrar solo impide aportaciones nuevas, y las que había se terminan de gestionar. Con el grupo `COMPLETADO` → `409`.
+  - `fechaMarcadoPagado` se pone al marcarla como pagada, y `fechaConfirmacion` solo al confirmarla (una rechazada no la tiene).
+  - Orden `404` (grupo) → `403` (no miembro) → `404` (aportación) → `400` → `403` (rol) → `409`.
+- **Dependencias**: `AportacionService` usa `GrupoService.buscarComoMiembro` (que el grupo exista y el usuario sea miembro) en vez de repetir esas comprobaciones. En sentido contrario solo se usa `AportacionRepository`: desde `GrupoService` (total recaudado y `409` al salir) y desde `UsuarioService` (`409` al borrar).
+- **Datos de prueba**: `aportaciones.sql` crea 4 aportaciones de John en el grupo 1, una por estado (total recaudado: 30 €). Ninguna es de Jane ni de Alice, porque los tests y `usuarios.http` las sacan del grupo o las borran, y una aportación lo impediría.
 
 ### Reglas del regalo
 
@@ -153,7 +178,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Si solo es **miembro**, se borran primero sus alertas de precio y sus filas de `miembro_grupo`, y después el usuario, en una misma transacción (`@Transactional`). Así no falla por la foreign key.
   - Descartados: el borrado en cascada (haría desaparecer grupos y aportaciones de otras personas) y el borrado lógico (`activo`/`fecha_baja`), que obligaría a cambiar el esquema y a filtrar en todas las consultas. Es demasiado para el alcance del proyecto.
   - Si tiene **aportaciones** → `409`, igual que con los creadores: borrarlas cambiaría el bote de otras personas. La comprobación la añade Pablo Collazo en `UsuarioService` cuando se fusione `feature/aportacion`.
-  - Consecuencia: `usuario/` depende de `GrupoRepository`, `MiembroGrupoRepository` y `AlertaPrecioRepository` (`existsByCreadorId`, `deleteByUsuarioId`).
+  - Consecuencia: `usuario/` depende de `GrupoRepository`, `MiembroGrupoRepository`, `AlertaPrecioRepository` y `AportacionRepository` (`existsByCreadorId`, `deleteByUsuarioId`, `existsByUsuarioId`).
 - Un token sigue siendo válido aunque su usuario se haya borrado, pero `UsuarioActualResolver` lo rechaza con `401` (ver Autenticación).
 
 ### JSON Patch
@@ -164,7 +189,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Solo campos de primer nivel (`/nombre`); rutas anidadas o de arrays → `400`.
   - `replace` y `remove` exigen que el campo exista; `add` y `replace` exigen `value`.
 - Uso desde un servicio: convertir el DTO a `ObjectNode` con el `JsonMapper`, aplicar `JsonPatch.aplicar`, convertir de vuelta al DTO, y validar. Cada servicio decide qué rutas son modificables (lista blanca), para que no se pueda tocar `id`, fechas o campos que gestiona el servidor. Ejemplo: `UsuarioService.patch`.
-- Se usa en `UsuarioService.patch`, `GrupoService.patchGrupo` y `GrupoService.patchMiembro`; queda reutilizarla en las transiciones de `Aportacion`.
+- Se usa en `UsuarioService.patch`, `GrupoService.patchGrupo`, `GrupoService.patchMiembro` y `AportacionService.patch`.
 
 ## Reglas de diseño REST (Tema 3 de la asignatura)
 
@@ -224,7 +249,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 |---|---|---|
 | 0. Base | Proyecto Spring Boot + Postgres | ✅ Hecho |
 | 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Hecho (PRs #2–#6; flecos en #11, #12 y #15) |
-| 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | 🔄 En curso: `feature/regalo` terminada (con `RegaloServiceTest` y `AlertaPrecioServiceTest`); falta `feature/aportacion`; refresh token y logout hechos (#16) |
+| 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | ✅ Hecho: `feature/regalo` (con `RegaloServiceTest` y `AlertaPrecioServiceTest`) y `feature/aportacion` (con `AportacionServiceTest`, ver [Reglas de aportaciones](#reglas-de-aportaciones)); refresh token y logout (#16) |
 | 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔄 En curso: configuración de Swagger hecha (`feature/swagger`); faltan las anotaciones de los controllers y los tests |
 | 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔲 Pendiente |
 | 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |
