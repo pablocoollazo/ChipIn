@@ -57,9 +57,12 @@ public class AutenticacionController {
             })
     public ResponseEntity<Void> create(@RequestBody @Valid AutenticacionDTO credenciales)
             throws NoAutenticadoException {
-        String token = autenticacionService.login(credenciales);
+        TokensDTO tokens = autenticacionService.login(credenciales);
         return ResponseEntity.noContent()
-                .headers(headers -> headers.setBearerAuth(token))
+                .headers(headers -> {
+                    headers.setBearerAuth(tokens.accessToken());
+                    headers.set("Refresh-Token", tokens.refreshToken());
+                })
                 .build();
     }
 }
