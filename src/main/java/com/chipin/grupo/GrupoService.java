@@ -118,6 +118,18 @@ public class GrupoService {
         }
     }
 
+    // Sin Transactional ya que se usa desde otros métodos con su propia transacción.
+    // Para aportación; devuelve el grupo si existe (404 si no) y si el usuario es miembro (403 si no)
+    public Grupo buscarComoMiembro(Long grupoId, Long usuarioActual)
+            throws GrupoNoEncontradoException, SinPermisoException {
+        // Recuperamos el grupo y comprobamos su pertenencia
+        Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
+        comprobarMiembro(grupoId, usuarioActual);
+
+        // Devolvemos el grupo al que pertenece (el consultado)
+        return grupo;
+    }
+
     // Get de un DTO del grupo a partir del id del mismo
     @Transactional(readOnly = true)
     public GrupoDTO get(Long grupoId, Long usuarioActual) throws GrupoNoEncontradoException, SinPermisoException {
