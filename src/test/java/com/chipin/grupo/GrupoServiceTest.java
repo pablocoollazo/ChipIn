@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -102,6 +103,16 @@ class GrupoServiceTest {
         aportacion.setMetodo(MetodoPago.MANUAL);
         aportacion.setEstado(estado);
         aportacionRepository.save(aportacion);
+    }
+
+    // Confirma todas las aportaciones sin resolver del grupo 1 (en el seed, una PENDIENTE y una MARCADA_PAGADA)
+    private void resolverAportaciones() {
+        aportacionRepository.findByGrupoId(GRUPO, Pageable.unpaged()).forEach(aportacion -> {
+            if (aportacion.getEstado() == EstadoAportacion.PENDIENTE
+                    || aportacion.getEstado() == EstadoAportacion.MARCADA_PAGADA) {
+                aportacion.setEstado(EstadoAportacion.CONFIRMADA);
+            }
+        });
     }
 
     // compareTo y no equals: con BigDecimal, 30 y 30.00 no son equals
@@ -598,6 +609,11 @@ class GrupoServiceTest {
         GrupoDTO cerrado = grupoService.patchGrupo(GRUPO, List.of(replace("/estado", texto("CERRADO"))), JOHN);
         assertEquals(EstadoGrupo.CERRADO, cerrado.estado());
 
+        // Para completarlo no puede quedar ninguna aportación sin resolver en este grupo; las de otros no cuentan
+        resolverAportaciones();
+        GrupoDTO otro = grupoService.create(datos("Otro grupo"), JOHN);
+        aportar(otro.id(), JOHN, "10.00", EstadoAportacion.PENDIENTE);
+
         GrupoDTO completado =
                 grupoService.patchGrupo(GRUPO, List.of(replace("/estado", texto("COMPLETADO"))), JOHN);
         assertEquals(EstadoGrupo.COMPLETADO, completado.estado());
@@ -625,6 +641,36 @@ class GrupoServiceTest {
         // El patch es todo o nada: tampoco cambia el nombre
         assertEquals(NOMBRE, grupo().getNombre());
         assertEquals(EstadoGrupo.ABIERTO, grupo().getEstado());
+    }
+
+    @Test
+    void patchGrupoACompletadoConAportacionesSinResolverLanza409YNoAplicaNada() {
+        grupo().setEstado(EstadoGrupo.CERRADO);
+
+        // Basta con una sola, esté PENDIENTE o MARCADA_PAGADA
+        for (EstadoAportacion sinResolver : List.of(EstadoAportacion.PENDIENTE, EstadoAportacion.MARCADA_PAGADA)) {
+            resolverAportaciones();
+            aportar(GRUPO, JANE, "10.00", sinResolver);
+
+            assertThrows(
+                    AportacionesSinResolverException.class,
+                    () -> grupoService.patchGrupo(GRUPO, List.of(
+                            replace("/nombre", texto("Otro nombre")),
+                            replace("/estado", texto("COMPLETADO"))), JOHN),
+                    sinResolver.name());
+        }
+        assertEquals(EstadoGrupo.CERRADO, grupo().getEstado());
+        assertEquals(NOMBRE, grupo().getNombre());
+    }
+
+    @Test
+    void patchGrupoYaCompletadoNoCompruebaLasAportaciones() throws Exception {
+        // Un grupo completado antes de existir la regla (con aportaciones sin resolver) se puede seguir editando
+        grupo().setEstado(EstadoGrupo.COMPLETADO);
+
+        GrupoDTO resultado = grupoService.patchGrupo(GRUPO, List.of(replace("/nombre", texto("Renombrado"))), JOHN);
+
+        assertEquals("Renombrado", resultado.nombre());
     }
 
     @Test

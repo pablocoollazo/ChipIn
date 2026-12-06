@@ -333,6 +333,24 @@ Content-Type: application/json-patch+json
   { "op": "replace", "path": "/estado", "value": "MARCADA_PAGADA" }
 ]
 
+### John intenta completar el grupo con la 3 aún sin confirmar (409)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "COMPLETADO" }
+]
+
+### John confirma la 3: ya no queda ninguna sin resolver (200)
+PATCH http://localhost:8080/grupos/1/aportaciones/3
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
+
 ### John completa el grupo (200, COMPLETADO)
 PATCH http://localhost:8080/grupos/1
 Authorization: {{token}}
@@ -342,11 +360,11 @@ Content-Type: application/json-patch+json
   { "op": "replace", "path": "/estado", "value": "COMPLETADO" }
 ]
 
-### Con el grupo COMPLETADO ya no se puede confirmar nada (409)
+### Con el grupo COMPLETADO ya no se puede cambiar ninguna aportación (409)
 PATCH http://localhost:8080/grupos/1/aportaciones/3
 Authorization: {{token}}
 Content-Type: application/json-patch+json
 
 [
-  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+  { "op": "replace", "path": "/estado", "value": "RECHAZADA" }
 ]

@@ -95,7 +95,7 @@ public class GrupoController {
                                               @RequestBody List<OperacionPatch> operaciones,
                                               @UsuarioActual Long usuarioActual)
         throws GrupoNoEncontradoException, SinPermisoException, PatchInvalidoException,
-        TransicionEstadoNoValidaException {
+        TransicionEstadoNoValidaException, AportacionesSinResolverException {
         return ResponseEntity.ok(grupoService.patchGrupo(grupoId, operaciones, usuarioActual));
     }
 }

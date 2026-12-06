@@ -117,9 +117,10 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Un miembro con aportaciones en ese grupo (en cualquier estado, también rechazadas) no puede salir ni ser expulsado → `409`, por coherencia con el borrado de usuarios.
 - **Estados** (`ABIERTO`, `CERRADO`, `COMPLETADO`): los cambia el creador a mano con `PATCH /grupos/{id}`; nada cambia solo, ni siquiera al alcanzar `importe_objetivo` (decidir qué pasa con las aportaciones pendientes complicaría el modelo).
   - Solo avanzan, `ABIERTO` → `CERRADO` → `COMPLETADO`, sin saltos ni vuelta atrás; `COMPLETADO` es final. Cualquier otra transición → `409`. Dejar el mismo estado no es una transición. Las reglas están en `EstadoGrupo.puedePasarA`.
-  - `ABIERTO` acepta miembros y aportaciones nuevos; `CERRADO` no acepta ninguno de los dos (unirse o aportar → `409`).
+  - `ABIERTO` acepta miembros y aportaciones nuevos; `CERRADO` no acepta ninguno de los dos (unirse o aportar → `409`), pero las aportaciones que había se pueden seguir marcando, confirmando o rechazando. `COMPLETADO` es el cierre definitivo: ya no cambia nada.
+  - Para pasar a `COMPLETADO` no puede quedar ninguna aportación `PENDIENTE` ni `MARCADA_PAGADA` (`EstadoAportacion.SIN_RESOLVER`) → si no, `409`. Si se permitiera, quedarían sin resolver para siempre.
   - Se eliminó `CANCELADO`, que estaba en el modelo inicial.
-- **`PATCH /grupos/{id}`** (JSON Patch): solo el creador (`403` si no). Admite `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`; cualquier otra ruta → `400`. Orden de comprobación `404` → `403` → `400` → `409` (transición).
+- **`PATCH /grupos/{id}`** (JSON Patch): solo el creador (`403` si no). Admite `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`; cualquier otra ruta → `400`. Orden de comprobación `404` → `403` → `400` → `409` (transición) → `409` (aportaciones sin resolver).
   - `estado` es de solo lectura en `GrupoDTO` (no se manda al crear), así que se lee aparte del documento parcheado; `null` o un valor que no existe → `400`.
   - `fechaLimite` (`@FutureOrPresent`) solo se valida si el patch la cambia: una fecha que ya pasó no debe impedir cambiar, por ejemplo, el nombre.
 - **Cuota asignada**: `PATCH /grupos/{id}/miembros/{usuarioId}` (JSON Patch), solo el creador. Solo admite `/cuotaAsignada`: con `replace` debe ser positiva, y con `remove` se quita (queda `null`). Orden `404` (grupo) → `403` (no miembro) → `404` (miembro) → `403` (no creador) → `400`.
@@ -144,7 +145,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
 - **Cambiar el estado** (`PATCH`, JSON Patch): solo admite `/estado`; otra ruta, `null` o un estado que no existe → `400`.
   - Marcarla como pagada solo puede quien aporta; confirmarla o rechazarla, solo el creador del grupo. Si no → `403`.
   - Transiciones: `PENDIENTE` → `MARCADA_PAGADA` → `CONFIRMADA` o `RECHAZADA`, que son finales. Cualquier otra → `409`. Dejar el mismo estado no es una transición (`200` sin cambios). Las reglas están en `EstadoAportacion.puedePasarA`.
-  - Con el grupo `CERRADO` sí se puede: cerrar solo impide aportaciones nuevas, y las que había se terminan de gestionar. Con el grupo `COMPLETADO` → `409`.
+  - Con el grupo `CERRADO` sí se puede: cerrar solo impide aportaciones nuevas, y las que había se terminan de gestionar. Con el grupo `COMPLETADO` → `409`. Como un grupo solo se completa con todas sus aportaciones resueltas, este `409` es una salvaguarda (la transición ya sería inválida), pero da un mensaje más claro.
   - `fechaMarcadoPagado` se pone al marcarla como pagada, y `fechaConfirmacion` solo al confirmarla (una rechazada no la tiene).
   - Orden `404` (grupo) → `403` (no miembro) → `404` (aportación) → `400` → `403` (rol) → `409`.
 - **Dependencias**: `AportacionService` usa `GrupoService.buscarComoMiembro` (que el grupo exista y el usuario sea miembro) en vez de repetir esas comprobaciones. En sentido contrario solo se usa `AportacionRepository`: desde `GrupoService` (total recaudado y `409` al salir) y desde `UsuarioService` (`409` al borrar).

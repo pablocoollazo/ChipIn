@@ -20,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.JsonNode;
 import com.chipin.aportacion.AportacionRepository;
+import com.chipin.aportacion.EstadoAportacion;
 import com.chipin.aportacion.TotalRecaudado;
 
 import java.security.SecureRandom;
@@ -340,7 +341,7 @@ public class GrupoService {
     @Transactional(rollbackFor = Exception.class)
     public GrupoDTO patchGrupo(Long grupoId, List<OperacionPatch> operaciones, Long usuarioActual)
             throws GrupoNoEncontradoException, PatchInvalidoException, SinPermisoException,
-            TransicionEstadoNoValidaException {
+            TransicionEstadoNoValidaException, AportacionesSinResolverException {
         // Recuperamos el grupo
         Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
 
@@ -386,6 +387,12 @@ public class GrupoService {
 
         if(grupo.getEstado() != nuevoEstado && !grupo.getEstado().puedePasarA(nuevoEstado)) {
             throw new TransicionEstadoNoValidaException(grupo.getId(), grupo.getEstado(), nuevoEstado);
+        }
+
+        // COMPLETADO es final: si quedaran aportaciones pendientes o marcadas como pagadas, ya no se podrían resolver
+        if(grupo.getEstado() != nuevoEstado && nuevoEstado == EstadoGrupo.COMPLETADO
+                && aportacionRepository.existsByGrupoIdAndEstadoIn(grupoId, EstadoAportacion.SIN_RESOLVER)) {
+            throw new AportacionesSinResolverException(grupoId);
         }
 
         // Guardamos los cambios

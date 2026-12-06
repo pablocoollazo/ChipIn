@@ -107,6 +107,20 @@ public class GrupoErrorHandler {
         return ErrorResponse.builder(ex, problemDetail).build();
     }
 
+    @ExceptionHandler(AportacionesSinResolverException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(AportacionesSinResolverException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("Aportaciones sin resolver");
+        problemDetail.setDetail("El grupo " + ex.getGrupoId() + " tiene aportaciones pendientes o marcadas como "
+                + "pagadas. Confírmalas o recházalas antes de completarlo.");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "aportaciones-sin-resolver")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
+
     @ExceptionHandler(MiembroConAportacionesException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse handle(MiembroConAportacionesException ex) {
