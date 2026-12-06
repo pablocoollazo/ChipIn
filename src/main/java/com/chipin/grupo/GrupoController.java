@@ -73,7 +73,7 @@ public class GrupoController {
                                               @PathVariable("usuarioId") Long usuarioId,
                                               @UsuarioActual Long usuarioActual)
             throws GrupoNoEncontradoException, MiembroNoEncontradoException, CreadorNoPuedeSalirException,
-            SinPermisoException {
+            SinPermisoException, MiembroConAportacionesException {
         grupoService.deleteMiembro(grupoId, usuarioId, usuarioActual);
         return ResponseEntity.noContent().build();
     }

@@ -19,12 +19,16 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.JsonNode;
+import com.chipin.aportacion.AportacionRepository;
+import com.chipin.aportacion.TotalRecaudado;
 
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.HashSet;
+import java.util.Map;
+import java.math.BigDecimal;
 
 @Service
 @NullMarked
@@ -43,6 +47,7 @@ public class GrupoService {
     private final UsuarioRepository usuarioRepository;
     private final JsonMapper jsonMapper;
     private final Validator validator;
+    private final AportacionRepository aportacionRepository;
 
     // Constructor del servicio
     @Autowired
@@ -50,12 +55,14 @@ public class GrupoService {
                         MiembroGrupoRepository miembroGrupoRepository,
                         UsuarioRepository usuarioRepository,
                         JsonMapper jsonMapper,
-                        Validator validator) {
+                        Validator validator,
+                        AportacionRepository aportacionRepository) {
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.usuarioRepository = usuarioRepository;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
+        this.aportacionRepository = aportacionRepository;
     }
 
     // Buscamos un usuario por el id
@@ -141,7 +148,7 @@ public class GrupoService {
         comprobarMiembro(grupoId, usuarioActual);
 
         // El objeto grupo devuelto por findById se introduce como argmento en el from de GrupoDTO
-        return GrupoDTO.from(grupo);
+        return GrupoDTO.from(grupo, aportacionRepository.sumarConfirmadas(grupoId));
     }
 
     // Función para la creación del grupo
@@ -160,7 +167,7 @@ public class GrupoService {
         // Guardamos el grupo en la BD para asignarle un id y unimos ya el primer miembro (el creador)
         grupo = grupoRepository.save(grupo);
         miembroGrupoRepository.saveAndFlush(new MiembroGrupo(grupo, creador));
-        return GrupoDTO.from(grupo);
+        return GrupoDTO.from(grupo, BigDecimal.ZERO);
     }
 
     // Función con la lógica para unirse a un grupo
@@ -227,13 +234,24 @@ public class GrupoService {
             throw new SinPermisoException("Solo puedes ver tus grupos!");
         }
 
-        return grupoRepository.findGruposDeMiembro(usuarioId, pageable).map(GrupoDTO::from);
+        // Una sola consulta con los totales de todos los grupos de la página, en vez de una por grupo (N+1)
+        Page<Grupo> grupos = grupoRepository.findGruposDeMiembro(usuarioId, pageable);
+        if(grupos.isEmpty()) {
+            return grupos.map(grupo -> GrupoDTO.from(grupo, BigDecimal.ZERO));
+        }
+
+        Map<Long, BigDecimal> totales = aportacionRepository
+                .sumarConfirmadasPorGrupo(grupos.map(Grupo::getId).getContent())
+                .stream()
+                .collect(Collectors.toMap(TotalRecaudado::grupoId, TotalRecaudado::total));
+        // Los grupos sin aportaciones confirmadas no salen en la consulta: su total es 0
+        return grupos.map(grupo -> GrupoDTO.from(grupo, totales.getOrDefault(grupo.getId(), BigDecimal.ZERO)));
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteMiembro(Long grupoId, Long usuarioId, Long usuarioActualId)
             throws GrupoNoEncontradoException, SinPermisoException, MiembroNoEncontradoException,
-            CreadorNoPuedeSalirException {
+            CreadorNoPuedeSalirException, MiembroConAportacionesException {
         // Buscamos primero que el grupo exista
         Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
 
@@ -257,7 +275,10 @@ public class GrupoService {
             throw new CreadorNoPuedeSalirException(grupoId);
         }
 
-        // TODO (feature/aportacion): 409 si el miembro tiene aportaciones
+        // Si ha hecho aportaciones no puede salir: su dinero forma parte del bote
+        if(aportacionRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioId)) {
+            throw new MiembroConAportacionesException(grupoId, usuarioId);
+        }
 
         miembroGrupoRepository.deleteById(miembroGrupoId);
     }
@@ -340,7 +361,9 @@ public class GrupoService {
             }
         }
 
-        ObjectNode documento = jsonMapper.valueToTree(GrupoDTO.from(grupo));
+        // El total no se modifica con el patch, pero va en el documento y en la respuesta
+        BigDecimal totalRecaudado = aportacionRepository.sumarConfirmadas(grupoId);
+        ObjectNode documento = jsonMapper.valueToTree(GrupoDTO.from(grupo, totalRecaudado));
         GrupoDTO resultado;
         EstadoGrupo nuevoEstado;
         try {
@@ -372,6 +395,6 @@ public class GrupoService {
         grupo.setFechaLimite(resultado.fechaLimite());
         grupo.setEstado(nuevoEstado);
 
-        return GrupoDTO.from(grupoRepository.save(grupo));
+        return GrupoDTO.from(grupoRepository.save(grupo), totalRecaudado);
     }
 }

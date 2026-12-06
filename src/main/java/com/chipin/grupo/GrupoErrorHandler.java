@@ -106,4 +106,18 @@ public class GrupoErrorHandler {
                 .toUri());
         return ErrorResponse.builder(ex, problemDetail).build();
     }
+
+    @ExceptionHandler(MiembroConAportacionesException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(MiembroConAportacionesException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("El miembro tiene aportaciones");
+        problemDetail.setDetail("El usuario " + ex.getUsuarioId() + " tiene aportaciones en el grupo "
+                + ex.getGrupoId() + ", así que no puede salir ni ser expulsado.");
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "miembro-con-aportaciones")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
 }

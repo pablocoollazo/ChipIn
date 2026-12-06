@@ -53,7 +53,7 @@ class GrupoServiceTest {
 
     private static GrupoDTO datos(String nombre) {
         return new GrupoDTO(null, nombre, "Entre todos", new BigDecimal("50.00"), null, null, null,
-                LocalDate.now().plusMonths(1), null);
+                LocalDate.now().plusMonths(1), null, null);
     }
 
     private static OperacionPatch replace(String path, JsonNode valor) {

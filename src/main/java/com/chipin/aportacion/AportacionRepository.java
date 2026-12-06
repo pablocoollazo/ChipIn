@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 
 public interface AportacionRepository extends JpaRepository<Aportacion, Long> {
     // Metemos idempotencia, de forma que si ya existe una aportación con esta clave, se devuelve
@@ -28,4 +29,10 @@ public interface AportacionRepository extends JpaRepository<Aportacion, Long> {
     @Query("select coalesce(sum(a.importe), 0) from Aportacion a "
             + "where a.grupo.id = :grupoId and a.estado = com.chipin.aportacion.EstadoAportacion.CONFIRMADA")
     BigDecimal sumarConfirmadas(@Param("grupoId") Long grupoId);
+
+    // Totales de varios grupos en una sola consulta (para "mis grupos"). Los grupos sin confirmadas no salen
+    @Query("select new com.chipin.aportacion.TotalRecaudado(a.grupo.id, sum(a.importe)) from Aportacion a "
+            + "where a.grupo.id in :grupoIds and a.estado = com.chipin.aportacion.EstadoAportacion.CONFIRMADA "
+            + "group by a.grupo.id")
+    List<TotalRecaudado> sumarConfirmadasPorGrupo(@Param("grupoIds") List<Long> grupoIds);
 }
