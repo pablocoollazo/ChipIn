@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Autenticación", description = "Login y obtención del token JWT")
+@Tag(name = "Autenticación", description = "Login, renovación del token y cierre de sesión")
 @RestController
 @RequestMapping("tokens")
 public class AutenticacionController {
@@ -33,13 +33,20 @@ public class AutenticacionController {
     @SecurityRequirements({})
     @Operation(
             summary = "Iniciar sesión",
-            description = "Público. Devuelve el token en la cabecera `Authorization` (`Bearer …`), sin cuerpo.")
+            description =
+                    "Público. Devuelve el token de acceso en la cabecera `Authorization` (`Bearer …`) y el refresh"
+                            + " token en `Refresh-Token`, sin cuerpo. El token de acceso autentica las peticiones a la"
+                            + " API; el refresh token sirve para obtener uno nuevo en `POST /refresh-tokens` cuando"
+                            + " caduque.")
     @ApiResponses(
             value = {
                 @ApiResponse(
                         responseCode = "204",
                         description = "Login correcto",
-                        headers = @Header(name = "Authorization", description = "Token de acceso: `Bearer <jwt>`")),
+                        headers = {
+                            @Header(name = "Authorization", description = "Token de acceso: `Bearer <jwt>` (15 min)"),
+                            @Header(name = "Refresh-Token", description = "Token para renovar el de acceso (7 días)")
+                        }),
                 @ApiResponse(
                         responseCode = "400",
                         description = "Datos inválidos",
