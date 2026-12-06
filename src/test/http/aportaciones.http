@@ -1,0 +1,348 @@
+# Antes: reiniciar la app para recargar los datos de prueba (aportaciones.sql: 4 aportaciones de John en el grupo 1)
+# Ejecutar en orden: las peticiones dependen del estado que dejan las anteriores. Al final el grupo 1 queda COMPLETADO
+# Estados: PENDIENTE -> MARCADA_PAGADA (la marca quien paga) -> CONFIRMADA o RECHAZADA (las decide el creador)
+# No poner comentarios sueltos entre peticiones: tras un cuerpo JSON, ijhttp los envía como parte del cuerpo (400)
+
+### Login como John, creador del grupo 1 (204). Guarda token
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "john.doe@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("token", response.headers.valueOf("Authorization"));
+%}
+
+### Login como Jane, miembro del grupo 1 (204). Guarda tokenJane
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "jane.smith@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("tokenJane", response.headers.valueOf("Authorization"));
+%}
+
+### Login como Alice, que no es miembro del grupo 1 (204). Guarda tokenAlice
+POST http://localhost:8080/tokens
+Content-Type: application/json
+
+{
+  "email": "alice.johnson@example.com",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("tokenAlice", response.headers.valueOf("Authorization"));
+%}
+
+### El grupo 1 parte con 30 € recaudados: solo cuenta la aportación CONFIRMADA (200, totalRecaudado: 30.00)
+GET http://localhost:8080/grupos/1
+Authorization: {{token}}
+
+### Jane, miembro, ve todas las aportaciones del grupo (200, 4 aportaciones, las más recientes primero)
+GET http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+
+### Paginadas y ordenadas por importe ascendente (200, las de 5 € y 10 €; totalElements: 4)
+GET http://localhost:8080/grupos/1/aportaciones?page=0&size=2&sort=importe
+Authorization: {{tokenJane}}
+
+### Ver una aportación concreta (200)
+GET http://localhost:8080/grupos/1/aportaciones/1
+Authorization: {{tokenJane}}
+
+### Alice no es miembro: no puede verlas (403)
+GET http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenAlice}}
+
+### Aportaciones de un grupo inexistente (404)
+GET http://localhost:8080/grupos/999/aportaciones
+Authorization: {{token}}
+
+### Aportación inexistente (404)
+GET http://localhost:8080/grupos/1/aportaciones/999
+Authorization: {{token}}
+
+### Sin token (401)
+GET http://localhost:8080/grupos/1/aportaciones
+
+### Jane aporta 25,50 € (201, PENDIENTE; Location apunta a /grupos/1/aportaciones/{id}). Guarda aportacionId
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-1
+Content-Type: application/json
+
+{
+  "importe": 25.50,
+  "metodo": "MANUAL",
+  "comentario": "Mi parte"
+}
+
+> {%
+    client.global.set("aportacionId", response.body.id);
+%}
+
+### Reintento con la misma Idempotency-Key (200, la misma aportación; no se duplica)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-1
+Content-Type: application/json
+
+{
+  "importe": 25.50,
+  "metodo": "MANUAL",
+  "comentario": "Mi parte"
+}
+
+### Clave que ya usó otro usuario, John en este caso (409)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: seed-1
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "MANUAL"
+}
+
+### Sin Idempotency-Key (400)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "MANUAL"
+}
+
+### Pago automático, aún no disponible (400)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-2
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "AUTOMATICO"
+}
+
+### Importe 0 (400)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-2
+Content-Type: application/json
+
+{
+  "importe": 0,
+  "metodo": "MANUAL"
+}
+
+### Método que no existe (400)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-2
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "PAYPAL"
+}
+
+### Alice no es miembro: no puede aportar (403)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenAlice}}
+Idempotency-Key: http-alice-1
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "MANUAL"
+}
+
+### Aportar a un grupo inexistente (404)
+POST http://localhost:8080/grupos/999/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-2
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "MANUAL"
+}
+
+### John intenta confirmarla sin que Jane la haya marcado como pagada (409)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
+
+### John intenta marcarla como pagada, pero solo puede quien la hace (403)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "MARCADA_PAGADA" }
+]
+
+### Jane la marca como pagada (200, MARCADA_PAGADA, con fechaMarcadoPagado)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{tokenJane}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "MARCADA_PAGADA" }
+]
+
+### Jane intenta confirmarla, pero solo puede el creador (403)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{tokenJane}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
+
+### Cambiar otro campo que no sea el estado (400)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/importe", "value": 1000 }
+]
+
+### Estado que no existe (400)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "PAGADA" }
+]
+
+### Content-Type incorrecto (415)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
+
+### John la confirma (200, CONFIRMADA, con fechaConfirmacion)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
+
+### Dejarla en el mismo estado no es una transición (200, sin cambios)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
+
+### CONFIRMADA es final: ya no se puede rechazar (409)
+PATCH http://localhost:8080/grupos/1/aportaciones/{{aportacionId}}
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "RECHAZADA" }
+]
+
+### John rechaza la aportación 2, que estaba MARCADA_PAGADA (200, RECHAZADA, sin fechaConfirmacion)
+PATCH http://localhost:8080/grupos/1/aportaciones/2
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "RECHAZADA" }
+]
+
+### El total suma la nueva confirmada; la rechazada no cuenta (200, totalRecaudado: 55.50)
+GET http://localhost:8080/grupos/1
+Authorization: {{token}}
+
+### También en "mis grupos" (200, totalRecaudado: 55.50)
+GET http://localhost:8080/usuarios/1/grupos
+Authorization: {{token}}
+
+### Jane tiene aportaciones: no puede salir del grupo (409)
+DELETE http://localhost:8080/grupos/1/miembros/2
+Authorization: {{tokenJane}}
+
+### John cierra el grupo (200, CERRADO)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CERRADO" }
+]
+
+### Con el grupo CERRADO no se aceptan aportaciones nuevas (409)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-3
+Content-Type: application/json
+
+{
+  "importe": 10,
+  "metodo": "MANUAL"
+}
+
+### Pero un reintento de una aportación anterior sigue devolviendo la original (200)
+POST http://localhost:8080/grupos/1/aportaciones
+Authorization: {{tokenJane}}
+Idempotency-Key: http-jane-1
+Content-Type: application/json
+
+{
+  "importe": 25.50,
+  "metodo": "MANUAL",
+  "comentario": "Mi parte"
+}
+
+### Con el grupo CERRADO las aportaciones existentes sí cambian de estado: John marca como pagada la 3 (200)
+PATCH http://localhost:8080/grupos/1/aportaciones/3
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "MARCADA_PAGADA" }
+]
+
+### John completa el grupo (200, COMPLETADO)
+PATCH http://localhost:8080/grupos/1
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "COMPLETADO" }
+]
+
+### Con el grupo COMPLETADO ya no se puede confirmar nada (409)
+PATCH http://localhost:8080/grupos/1/aportaciones/3
+Authorization: {{token}}
+Content-Type: application/json-patch+json
+
+[
+  { "op": "replace", "path": "/estado", "value": "CONFIRMADA" }
+]
