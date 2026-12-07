@@ -11,8 +11,8 @@ import { Boton } from '../../componentes/Boton'
 import { Campo } from '../../componentes/Campo'
 import { useTitulo } from '../../componentes/useTitulo'
 import { claseEnlace, MarcoAcceso } from './MarcoAcceso'
-import { useFormulario } from './useFormulario'
-import { validarEmail, validarNombre, validarPassword } from './validacion'
+import { useFormulario } from '../../formularios/useFormulario'
+import { validarEmail, validarNombre, validarPassword } from '../../formularios/validacion'
 
 // /registro. Crea la cuenta (POST /usuarios) y entra con las mismas credenciales (POST /tokens):
 // el mutator guarda los tokens y SinSesion lleva al destino. Si el login falla después de crear la

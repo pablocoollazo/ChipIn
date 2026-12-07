@@ -17,7 +17,7 @@ export const useFormulario = <C extends string>(iniciales: Record<C, string>, va
   const [errores, setErrores] = useState<Partial<Record<C, ReactNode>>>({})
   const [delServidor, setDelServidor] = useState(false)
   const [anuncio, setAnuncio] = useState({ texto: '', vez: 0 })
-  const refs = useRef<Partial<Record<C, HTMLInputElement | null>>>({})
+  const refs = useRef<Partial<Record<C, HTMLInputElement | HTMLTextAreaElement | null>>>({})
   const enfocar = useRef<C | null>(null)
 
   useLayoutEffect(() => {
@@ -32,13 +32,13 @@ export const useFormulario = <C extends string>(iniciales: Record<C, string>, va
   }
 
   const props = (campo: C) => ({
-    ref: (el: HTMLInputElement | null) => {
+    ref: (el: HTMLInputElement | HTMLTextAreaElement | null) => {
       refs.current[campo] = el
     },
     name: campo,
     value: valores[campo],
     error: errores[campo],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const valor = e.target.value
       setValores((v) => ({ ...v, [campo]: valor }))
       if (delServidor) {

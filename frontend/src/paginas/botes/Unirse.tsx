@@ -15,7 +15,7 @@ import { claseBoton } from '../../componentes/claseBoton'
 import { Campo } from '../../componentes/Campo'
 import { Tarro } from '../../componentes/Tarro'
 import { useTitulo } from '../../componentes/useTitulo'
-import { useFormulario } from '../acceso/useFormulario'
+import { useFormulario } from '../../formularios/useFormulario'
 import { claseEnlace } from '../acceso/MarcoAcceso'
 
 // /unirse: el único sitio desde el que se entra en un bote con su código (POST /miembros).

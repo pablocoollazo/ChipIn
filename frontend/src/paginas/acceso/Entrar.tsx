@@ -10,8 +10,8 @@ import { Boton } from '../../componentes/Boton'
 import { Campo } from '../../componentes/Campo'
 import { useTitulo } from '../../componentes/useTitulo'
 import { claseEnlace, MarcoAcceso } from './MarcoAcceso'
-import { useFormulario } from './useFormulario'
-import { requerido } from './validacion'
+import { useFormulario } from '../../formularios/useFormulario'
+import { requerido } from '../../formularios/validacion'
 
 // /entrar. Tras un login correcto el mutator guarda los tokens y SinSesion lleva al destino.
 // El login solo exige que los campos no estén vacíos (AutenticacionDTO): el formato del email no se

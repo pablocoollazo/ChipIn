@@ -5,10 +5,12 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
   /** Ayuda bajo el campo; el error la sustituye mientras exista. */
   ayuda?: string
   error?: ReactNode
+  /** Unidad pegada al final del campo, como "€". */
+  sufijo?: string
 }
 
 /** Campo de formulario: etiqueta, input, ayuda y error junto al campo, enlazados con aria-describedby. */
-export const Campo = forwardRef<HTMLInputElement, Props>(({ etiqueta, ayuda, error, type, className = '', ...input }, ref) => {
+export const Campo = forwardRef<HTMLInputElement, Props>(({ etiqueta, ayuda, error, sufijo, type, className = '', ...input }, ref) => {
   const id = useId()
   const [visible, setVisible] = useState(false)
   const esPassword = type === 'password'
@@ -28,9 +30,14 @@ export const Campo = forwardRef<HTMLInputElement, Props>(({ etiqueta, ayuda, err
           aria-describedby={error || ayuda ? idNota : undefined}
           className={`h-13 w-full rounded-[10px] border-[1.5px] bg-superficie px-4 text-[1.0625rem] text-tinta transition-[border-color,box-shadow] duration-150 placeholder:text-tinta-suave hover:border-tinta focus:border-tinta focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--tinta)_14%,transparent)] focus-visible:outline-none ${
             error ? 'border-error' : 'border-borde-campo'
-          } ${esPassword ? 'pr-24' : ''}`}
+          } ${esPassword ? 'pr-24' : ''} ${sufijo ? 'pr-11' : ''}`}
           {...input}
         />
+        {sufijo && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[1.0625rem] text-tinta-suave">
+            {sufijo}
+          </span>
+        )}
         {esPassword && (
           <button
             type="button"

@@ -1,7 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { RequiereSesion } from './auth/RequiereSesion'
 import { SinSesion } from './auth/SinSesion'
-import { Bote } from './paginas/Bote'
+import { Bote } from './paginas/bote/Bote'
 import { MarcoApp } from './paginas/app/MarcoApp'
 import { Botes } from './paginas/botes/Botes'
 import { NuevoBote } from './paginas/botes/NuevoBote'

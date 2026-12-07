@@ -108,9 +108,9 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
 
       {etiqueta && (
         <g>
-          <rect x="88" y={etiqueta.nota ? 182 : 166} width="164" height={etiqueta.nota ? 70 : 46} rx="6" className="fill-superficie stroke-tinta" strokeWidth="2" />
+          <rect x="78" y={etiqueta.nota ? 182 : 166} width="164" height={etiqueta.nota ? 70 : 46} rx="6" className="fill-superficie stroke-tinta" strokeWidth="2" />
           <text
-            x="170"
+            x="160"
             y={etiqueta.nota ? 212 : 189}
             dy="0.35em"
             textAnchor="middle"
@@ -120,7 +120,7 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
             {etiqueta.titulo}
           </text>
           {etiqueta.nota && (
-            <text x="170" y="238" textAnchor="middle" className="fill-tinta-suave font-sans font-semibold" fontSize="14" letterSpacing="1.5">
+            <text x="160" y="238" textAnchor="middle" className="fill-tinta-suave font-sans font-semibold" fontSize="14" letterSpacing="1.5">
               {etiqueta.nota}
             </text>
           )}
