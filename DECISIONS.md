@@ -1,6 +1,6 @@
 # Decisiones de proyecto — Chip In
 
-Documento vivo con las decisiones definitivas de diseño y arquitectura, para que quede constancia de por qué está hecho así (útil también para la memoria de la asignatura).
+Documento vivo con las decisiones definitivas de diseño y arquitectura, para que quede constancia de por qué está hecho así.
 
 ## Contexto
 
@@ -71,7 +71,7 @@ Añadida en la rama `feature/auth`, cuando la asignatura llegó a seguridad. Has
   - **Borrado de usuario**: `UsuarioService` borra antes sus refresh tokens (`deleteByUsuarioId`), igual que con las alertas de precio, para que no falle la foreign key.
   - Las filas caducadas o revocadas no se borran. Si da tiempo, se limpian en la fase 4, aprovechando el scheduler de precios.
   - Descartados: devolver el refresh token en el body (cambiaría el `204` del login, y el frontend tendría dos formas de recibir tokens) y meterlo en una cookie `HttpOnly` (protege mejor contra XSS, pero obliga a configurar CSRF y `SameSite`, que la API no necesita al no tener estado).
-- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 6). Configurarlo en `SeguridadConfig` y exponer las cabeceras `Authorization` y `Refresh-Token` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea los tokens de las respuestas `204`. En desarrollo no hace falta gracias al proxy de Vite.
+- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 5). Configurarlo en `SeguridadConfig` y exponer las cabeceras `Authorization` y `Refresh-Token` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea los tokens de las respuestas `204`. En desarrollo no hace falta gracias al proxy de Vite.
 
 ## Convención de nombres
 
@@ -264,8 +264,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 2. Tras `feature/aportacion` | `totalRecaudado` en `GrupoDTO` (dentro de su rama) | `409` al borrar un usuario con aportaciones; refresh token y logout |
 | 3. Tests y Swagger | Grupo y aportación; Swagger de sus controllers | Usuario, regalo y autenticación (`POST /tokens` correcto/incorrecto; 401 sin token / token inválido / usuario borrado; 200 con token válido); Swagger de sus controllers |
 | 4. Ampliación | Opcional, si da tiempo: Stripe Checkout test, webhooks, `EventoPago` | Scheduler de precios y alertas |
-| 5. Memoria | Grupo, aportación y pagos | Arquitectura, decisiones, usuario y regalo |
-| 6. Frontend | Entre los dos | Entre los dos; CORS |
+| 5. Frontend | Entre los dos | Entre los dos; CORS |
 
 ## Roadmap
 
@@ -276,5 +275,4 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | ✅ Hecho: `feature/regalo` (con `RegaloServiceTest` y `AlertaPrecioServiceTest`) y `feature/aportacion` (con `AportacionServiceTest`, ver [Reglas de aportaciones](#reglas-de-aportaciones)); refresh token y logout (#16) |
 | 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | ✅ Hecho: Swagger (#17, #18, #21) y tests de autenticación de extremo a extremo con MockMvc (`AutenticacionIntegracionTest`: login, 401 sin token / token inválido, caducado, de otra clave o de usuario borrado, 403 frente a 401, refresh y logout) |
 | 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔄 Scheduler hecho (`feature/scheduler-precios`, ver [Scheduler de precios](#scheduler-de-precios)); Stripe opcional, pendiente |
-| 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |
-| 6. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |
+| 5. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |
