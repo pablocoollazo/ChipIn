@@ -14,7 +14,7 @@ type Props = {
    * tarro, la última moneda visible dice cuántas faltan ("+3").
    */
   confirmadas: string[]
-  /** Iniciales de las pendientes, sobre la tapa (caben 4 con monedas normales). */
+  /** Iniciales de las pendientes, sobre la tapa (caben 4 con monedas normales; si hay más, "+N"). */
   pendientes: string[]
   /** Etiqueta pegada en el frontal, como la de un tarro de verdad. */
   etiqueta?: { titulo: string; nota?: string }
@@ -54,7 +54,10 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
   const idRecorte = useId()
   const r = radio
   const monedas = visibles(confirmadas, r)
-  const sobreTapa = pendientes.slice(0, Math.max(1, Math.floor(180 / (2 * r + 10))))
+  // Sobre la tapa caben pocas: si hay más, la última dice cuántas faltan.
+  const caben = Math.max(1, Math.floor(240 / (2 * r + 10)))
+  const sobreTapa =
+    pendientes.length > caben ? [...pendientes.slice(0, caben - 1), `+${pendientes.length - (caben - 1)}`] : pendientes
   const anchoTapa = sobreTapa.length * (2 * r + 10) - 10
   // Sitio por encima de la tapa para las monedas pendientes, que con monedas grandes no caben en 440.
   const arriba = sobreTapa.length ? Math.max(0, 2 * r + 8 - TAPA_ARRIBA) : 0

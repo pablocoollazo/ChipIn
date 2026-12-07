@@ -77,5 +77,12 @@ export const useFormulario = <C extends string>(iniciales: Record<C, string>, va
   /** Anuncia un mensaje sin errores de campo (p. ej. "Tu cuenta está creada"). */
   const anunciar = useCallback((texto: string) => setAnuncio((a) => ({ texto, vez: a.vez + 1 })), [])
 
-  return { valores, props, validar, marcar, anunciar, anuncio }
+  /** Vuelve a los valores iniciales, sin errores (tras enviar un formulario que se queda en pantalla). */
+  const reiniciar = () => {
+    setValores(iniciales)
+    setErrores({})
+    setDelServidor(false)
+  }
+
+  return { valores, props, validar, marcar, anunciar, anuncio, reiniciar }
 }
