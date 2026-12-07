@@ -1,6 +1,2 @@
 // /botes/:id — pendiente de diseñar.
-export const Bote = () => (
-  <main className="p-6">
-    <h1 className="text-3xl font-bold">Bote</h1>
-  </main>
-)
+export const Bote = () => <h1 className="font-titulo text-[2rem] font-bold">Bote</h1>

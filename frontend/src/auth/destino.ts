@@ -24,11 +24,14 @@ export const rutaDestino = ({ desde }: EstadoAcceso) =>
 // los datos de prueba están hechos a mano (DEMO2026 lleva un 0), así que se acepta cualquier código de 4 a 12
 // letras o números (el tamaño de la columna). Lo demás no se pinta: así nadie puede poner su propio texto
 // en grande bajo "Te han invitado a un bote"; /unirse ya dirá si el código existe.
-const FORMATO_CODIGO = /^[A-Z0-9]{4,12}$/
+export const FORMATO_CODIGO = /^[A-Z0-9]{4,12}$/
+
+/** Un código tal como se escribe o se pega: sin espacios y en mayúsculas. */
+export const normalizarCodigo = (codigo: string) => codigo.replace(/\s+/g, '').toUpperCase()
 
 /** Código de invitación, normalizado, si el destino es /unirse?codigo=… con un código bien formado. */
 export const codigoInvitacion = ({ desde }: EstadoAcceso): string | null => {
   if (desde?.pathname !== '/unirse') return null
-  const codigo = new URLSearchParams(desde.search).get('codigo')?.trim().toUpperCase() ?? ''
+  const codigo = normalizarCodigo(new URLSearchParams(desde.search).get('codigo') ?? '')
   return FORMATO_CODIGO.test(codigo) ? codigo : null
 }

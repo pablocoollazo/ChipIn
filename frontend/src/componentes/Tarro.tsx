@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { altoFila, capacidad, CUERPO, FONDO, INTERIOR, monedasPorFila, pasoMoneda, TAPA_ARRIBA } from './monedas'
 
 // La etiqueta va arriba, sobre el hombro: las monedas se apilan por debajo y no la tapan hasta que el
 // tarro está casi lleno.
@@ -25,23 +26,6 @@ type Props = {
   /** Radio de las monedas en unidades del dibujo (el tarro mide 320 × 440). Más grande en tarros pequeños. */
   radio?: number
   className?: string
-}
-
-const FONDO = 428
-const HOMBRO = 150
-const INTERIOR = { izq: 48, der: 272 }
-const TAPA_ARRIBA = 72
-
-const CUERPO = 'M86 106v18c0 16-44 22-44 52v216q0 36 36 36h164q36 0 36-36V176c0-30-44-36-44-52v-18z'
-
-const pasoMoneda = (r: number) => 2 * r + 4
-const monedasPorFila = (r: number) => Math.max(1, Math.floor((INTERIOR.der - INTERIOR.izq) / pasoMoneda(r)))
-const altoFila = (r: number) => r * 1.76
-
-/** Cuántas monedas caben apiladas sin pasar del hombro del tarro. */
-const capacidad = (r: number) => {
-  const filas = Math.floor((FONDO - 8 - 2 * r - (HOMBRO + 10)) / altoFila(r)) + 1
-  return Math.max(1, filas) * monedasPorFila(r)
 }
 
 /** Las iniciales que se dibujan: si no caben todas, la última moneda cuenta las que faltan. */
@@ -89,6 +73,7 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
       {!pendiente && (
         <circle cx={x} cy={y} r={r * 0.76} className={enPapel ? 'fill-none stroke-superficie' : 'fill-none stroke-linea'} strokeOpacity={enPapel ? 0.45 : 1} strokeWidth="1.5" />
       )}
+      {inicial && (
       <text
         x={x}
         y={y}
@@ -99,6 +84,7 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
       >
         {inicial}
       </text>
+      )}
     </g>
   )
 
