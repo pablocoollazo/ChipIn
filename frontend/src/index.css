@@ -24,6 +24,8 @@
   --error: #a8351a;
   /* contorno de los campos: la línea #E3D9C8 no llega al 3:1 que pide un control; este da 3,47:1. */
   --borde-campo: #8c7f6e;
+  /* Línea de las gráficas (historial de precios), validada con la skill de dataviz sobre la superficie. */
+  --serie: #c9441f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +43,7 @@
     --mostaza: #f2b134;
     --error: #ff7a52; /* 7,13:1 sobre el fondo oscuro */
     --borde-campo: #857868; /* 3,86:1 sobre la superficie oscura */
+    --serie: #f26a42; /* #FF7A52 se sale de la banda de luminosidad para marcas sobre oscuro */
   }
 }
 
@@ -56,6 +59,7 @@
   --color-mostaza: var(--mostaza);
   --color-error: var(--error);
   --color-borde-campo: var(--borde-campo);
+  --color-serie: var(--serie);
 
   /* Texto: Instrument Sans (también la fuente por defecto). Títulos y cifras: Bricolage Grotesque. */
   --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;

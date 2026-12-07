@@ -16,6 +16,7 @@ import { CompartirCodigo } from './CompartirCodigo'
 import { GestionEstado } from './GestionEstado'
 import { Miembros } from './Miembros'
 import { NuevaAportacion } from './NuevaAportacion'
+import { Regalo } from './regalo/Regalo'
 import { Resumen } from './Resumen'
 import { useBote } from './useBote'
 
@@ -128,6 +129,7 @@ export const Bote = () => {
               Apuntar mi aportación
             </a>
           )}
+          <Regalo bote={bote} soyOrganizador={soyOrganizador} />
           {bote.codigoInvitacion && <CompartirCodigo codigo={bote.codigoInvitacion} nombre={bote.nombre} abierto={abierto} />}
           {soyOrganizador && <GestionEstado bote={bote} sinResolver={listaAportaciones.filter(sinResolver).length} />}
         </div>
