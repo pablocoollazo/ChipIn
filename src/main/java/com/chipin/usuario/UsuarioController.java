@@ -268,7 +268,8 @@ public class UsuarioController {
                                         schema = @Schema(implementation = ProblemDetail.class)))
             })
     public ResponseEntity<Void> delete(@PathVariable("id") Long id, @UsuarioActual Long usuarioActual)
-            throws UsuarioNoEncontradoException, SinPermisoException, UsuarioConGruposException {
+            throws UsuarioNoEncontradoException, SinPermisoException, UsuarioConGruposException,
+            UsuarioConAportacionesException {
         usuarioService.delete(id, usuarioActual);
         return ResponseEntity.noContent().build();
     }

@@ -16,10 +16,11 @@ public record GrupoDTO(@JsonProperty(access = JsonProperty.Access.READ_ONLY) Lon
                        @JsonProperty(access = JsonProperty.Access.READ_ONLY) String codigoInvitacion,
                        @JsonProperty(access = JsonProperty.Access.READ_ONLY) EstadoGrupo estado,
                        @FutureOrPresent LocalDate fechaLimite,
-                       @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant fechaCreacion) {
+                       @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant fechaCreacion,
+                       @JsonProperty(access = JsonProperty.Access.READ_ONLY) BigDecimal totalRecaudado) {
 
     // Metodo para convertir un objeto Grupo a GrupoDTO
-    public static GrupoDTO from (Grupo grupo) {
+    public static GrupoDTO from (Grupo grupo, BigDecimal totalRecaudado) {
         return new GrupoDTO(
                 grupo.getId(),
                 grupo.getNombre(),
@@ -29,7 +30,8 @@ public record GrupoDTO(@JsonProperty(access = JsonProperty.Access.READ_ONLY) Lon
                 grupo.getCodigoInvitacion(),
                 grupo.getEstado(),
                 grupo.getFechaLimite(),
-                grupo.getFechaCreacion()
+                grupo.getFechaCreacion(),
+                totalRecaudado
         );
     }
 }

@@ -1,15 +1,21 @@
 package com.chipin.grupo;
 
+import com.chipin.aportacion.Aportacion;
+import com.chipin.aportacion.AportacionRepository;
+import com.chipin.aportacion.EstadoAportacion;
+import com.chipin.aportacion.MetodoPago;
 import com.chipin.auth.SinPermisoException;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
 import com.chipin.patch.TipoOperacionPatch;
 import com.chipin.usuario.UsuarioNoEncontradoException;
+import com.chipin.usuario.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -20,6 +26,7 @@ import tools.jackson.databind.node.StringNode;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -29,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Tests de integración contra el Postgres local (docker compose up -d).
  * Parten de los datos de src/main/resources/sql: el grupo 1 ("Regalo cumple Ana", código DEMO2026, ABIERTO)
  * lo creó John (1) y Jane (2) es miembro; Alice (3) no está en ningún grupo.
+ * El grupo 1 tiene 4 aportaciones de John (aportaciones.sql), una por estado: solo cuenta la CONFIRMADA de 30 €.
  * Cada test va en una transacción que se deshace al terminar, así que no se pisan entre ellos.
  */
 @SpringBootTest
@@ -51,9 +59,15 @@ class GrupoServiceTest {
     @Autowired
     private MiembroGrupoRepository miembroGrupoRepository;
 
+    @Autowired
+    private AportacionRepository aportacionRepository;
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
+
     private static GrupoDTO datos(String nombre) {
         return new GrupoDTO(null, nombre, "Entre todos", new BigDecimal("50.00"), null, null, null,
-                LocalDate.now().plusMonths(1), null);
+                LocalDate.now().plusMonths(1), null, null);
     }
 
     private static OperacionPatch replace(String path, JsonNode valor) {
@@ -80,6 +94,32 @@ class GrupoServiceTest {
         return miembroGrupoRepository.existsById(new MiembroGrupoId(grupoId, usuarioId));
     }
 
+    // Guarda una aportación directamente en el estado indicado, sin pasar por AportacionService
+    private void aportar(Long grupoId, Long usuarioId, String importe, EstadoAportacion estado) {
+        Aportacion aportacion = new Aportacion();
+        aportacion.setGrupo(grupoRepository.findById(grupoId).orElseThrow());
+        aportacion.setUsuario(usuarioRepository.findById(usuarioId).orElseThrow());
+        aportacion.setImporte(new BigDecimal(importe));
+        aportacion.setMetodo(MetodoPago.MANUAL);
+        aportacion.setEstado(estado);
+        aportacionRepository.save(aportacion);
+    }
+
+    // Confirma todas las aportaciones sin resolver del grupo 1 (en el seed, una PENDIENTE y una MARCADA_PAGADA)
+    private void resolverAportaciones() {
+        aportacionRepository.findByGrupoId(GRUPO, Pageable.unpaged()).forEach(aportacion -> {
+            if (aportacion.getEstado() == EstadoAportacion.PENDIENTE
+                    || aportacion.getEstado() == EstadoAportacion.MARCADA_PAGADA) {
+                aportacion.setEstado(EstadoAportacion.CONFIRMADA);
+            }
+        });
+    }
+
+    // compareTo y no equals: con BigDecimal, 30 y 30.00 no son equals
+    private static void assertImporte(String esperado, BigDecimal real) {
+        assertEquals(0, new BigDecimal(esperado).compareTo(real), "esperado " + esperado + ", recibido " + real);
+    }
+
     private BigDecimal cuotaDe(Long usuarioId) {
         return miembroGrupoRepository.findById(new MiembroGrupoId(GRUPO, usuarioId)).orElseThrow().getCuotaAsignada();
     }
@@ -97,6 +137,7 @@ class GrupoServiceTest {
         // 8 caracteres del alfabeto sin I, O, 0 ni 1
         assertTrue(creado.codigoInvitacion().matches("[A-HJ-NP-Z2-9]{8}"));
         assertTrue(esMiembro(creado.id(), ALICE));
+        assertImporte("0", creado.totalRecaudado());
     }
 
     @Test
@@ -150,6 +191,18 @@ class GrupoServiceTest {
         assertEquals(JOHN, grupo.creadorId());
         assertEquals(CODIGO, grupo.codigoInvitacion());
         assertEquals(EstadoGrupo.ABIERTO, grupo.estado());
+    }
+
+    @Test
+    void getSumaEnElTotalSoloLasAportacionesConfirmadas() throws Exception {
+        assertImporte("30.00", grupoService.get(GRUPO, JANE).totalRecaudado());
+
+        aportar(GRUPO, JANE, "20.50", EstadoAportacion.CONFIRMADA);
+        aportar(GRUPO, JANE, "100", EstadoAportacion.PENDIENTE);
+        aportar(GRUPO, JANE, "100", EstadoAportacion.MARCADA_PAGADA);
+        aportar(GRUPO, JANE, "100", EstadoAportacion.RECHAZADA);
+
+        assertImporte("50.50", grupoService.get(GRUPO, JANE).totalRecaudado());
     }
 
     @Test
@@ -218,6 +271,24 @@ class GrupoServiceTest {
     }
 
     @Test
+    void getGruposDeUsuarioDevuelveElTotalDeCadaGrupo() throws Exception {
+        GrupoDTO conAportaciones = grupoService.create(datos("Con aportaciones"), JOHN);
+        grupoService.create(datos("Sin aportaciones"), JOHN);
+        aportar(conAportaciones.id(), JOHN, "12.00", EstadoAportacion.CONFIRMADA);
+        aportar(conAportaciones.id(), JOHN, "7.00", EstadoAportacion.PENDIENTE);
+
+        Map<String, BigDecimal> totales = grupoService.getGruposDeUsuario(JOHN, JOHN, PageRequest.of(0, 10))
+                .stream()
+                .collect(Collectors.toMap(GrupoDTO::nombre, GrupoDTO::totalRecaudado));
+
+        // Cada grupo con su total, aunque se calculen todos en una sola consulta
+        assertEquals(3, totales.size());
+        assertImporte("30.00", totales.get(NOMBRE));
+        assertImporte("12.00", totales.get("Con aportaciones"));
+        assertImporte("0", totales.get("Sin aportaciones"));
+    }
+
+    @Test
     void getGruposDeUsuarioSinGruposDevuelvePaginaVacia() throws Exception {
         Page<GrupoDTO> pagina = grupoService.getGruposDeUsuario(ALICE, ALICE, PageRequest.of(0, 10));
 
@@ -272,6 +343,36 @@ class GrupoServiceTest {
 
         assertThrows(SinPermisoException.class, () -> grupoService.deleteMiembro(GRUPO, ALICE, JANE));
         assertTrue(esMiembro(GRUPO, ALICE));
+    }
+
+    @Test
+    void deleteMiembroConAportacionesLanza409() {
+        aportar(GRUPO, JANE, "10.00", EstadoAportacion.PENDIENTE);
+
+        // Ni salir ella misma ni que la expulse el creador
+        assertThrows(MiembroConAportacionesException.class, () -> grupoService.deleteMiembro(GRUPO, JANE, JANE));
+        assertThrows(MiembroConAportacionesException.class, () -> grupoService.deleteMiembro(GRUPO, JANE, JOHN));
+        assertTrue(esMiembro(GRUPO, JANE));
+    }
+
+    @Test
+    void deleteMiembroConSoloAportacionesRechazadasTambienLanza409() {
+        // Cuenta cualquier aportación, no solo las que suman en el bote
+        aportar(GRUPO, JANE, "10.00", EstadoAportacion.RECHAZADA);
+
+        assertThrows(MiembroConAportacionesException.class, () -> grupoService.deleteMiembro(GRUPO, JANE, JANE));
+    }
+
+    @Test
+    void deleteMiembroConAportacionesEnOtroGrupoPuedeSalirDeEste() throws Exception {
+        GrupoDTO otro = grupoService.create(datos("Otro grupo"), JOHN);
+        grupoService.join(otro.codigoInvitacion(), JANE);
+        aportar(otro.id(), JANE, "10.00", EstadoAportacion.CONFIRMADA);
+
+        grupoService.deleteMiembro(GRUPO, JANE, JANE);
+
+        assertFalse(esMiembro(GRUPO, JANE));
+        assertTrue(esMiembro(otro.id(), JANE));
     }
 
     @Test
@@ -397,7 +498,16 @@ class GrupoServiceTest {
         assertEquals(EstadoGrupo.ABIERTO, resultado.estado());
         assertEquals(CODIGO, resultado.codigoInvitacion());
         assertEquals(JOHN, resultado.creadorId());
+        assertImporte("30.00", resultado.totalRecaudado());
         assertEquals("Regalo cumple Ana (renombrado)", grupo().getNombre());
+    }
+
+    @Test
+    void patchGrupoDeTotalRecaudadoLanza400() {
+        // Es calculado: no se puede escribir
+        assertThrows(
+                PatchInvalidoException.class,
+                () -> grupoService.patchGrupo(GRUPO, List.of(replace("/totalRecaudado", importe("1000"))), JOHN));
     }
 
     @Test
@@ -499,6 +609,11 @@ class GrupoServiceTest {
         GrupoDTO cerrado = grupoService.patchGrupo(GRUPO, List.of(replace("/estado", texto("CERRADO"))), JOHN);
         assertEquals(EstadoGrupo.CERRADO, cerrado.estado());
 
+        // Para completarlo no puede quedar ninguna aportación sin resolver en este grupo; las de otros no cuentan
+        resolverAportaciones();
+        GrupoDTO otro = grupoService.create(datos("Otro grupo"), JOHN);
+        aportar(otro.id(), JOHN, "10.00", EstadoAportacion.PENDIENTE);
+
         GrupoDTO completado =
                 grupoService.patchGrupo(GRUPO, List.of(replace("/estado", texto("COMPLETADO"))), JOHN);
         assertEquals(EstadoGrupo.COMPLETADO, completado.estado());
@@ -526,6 +641,36 @@ class GrupoServiceTest {
         // El patch es todo o nada: tampoco cambia el nombre
         assertEquals(NOMBRE, grupo().getNombre());
         assertEquals(EstadoGrupo.ABIERTO, grupo().getEstado());
+    }
+
+    @Test
+    void patchGrupoACompletadoConAportacionesSinResolverLanza409YNoAplicaNada() {
+        grupo().setEstado(EstadoGrupo.CERRADO);
+
+        // Basta con una sola, esté PENDIENTE o MARCADA_PAGADA
+        for (EstadoAportacion sinResolver : List.of(EstadoAportacion.PENDIENTE, EstadoAportacion.MARCADA_PAGADA)) {
+            resolverAportaciones();
+            aportar(GRUPO, JANE, "10.00", sinResolver);
+
+            assertThrows(
+                    AportacionesSinResolverException.class,
+                    () -> grupoService.patchGrupo(GRUPO, List.of(
+                            replace("/nombre", texto("Otro nombre")),
+                            replace("/estado", texto("COMPLETADO"))), JOHN),
+                    sinResolver.name());
+        }
+        assertEquals(EstadoGrupo.CERRADO, grupo().getEstado());
+        assertEquals(NOMBRE, grupo().getNombre());
+    }
+
+    @Test
+    void patchGrupoYaCompletadoNoCompruebaLasAportaciones() throws Exception {
+        // Un grupo completado antes de existir la regla (con aportaciones sin resolver) se puede seguir editando
+        grupo().setEstado(EstadoGrupo.COMPLETADO);
+
+        GrupoDTO resultado = grupoService.patchGrupo(GRUPO, List.of(replace("/nombre", texto("Renombrado"))), JOHN);
+
+        assertEquals("Renombrado", resultado.nombre());
     }
 
     @Test
