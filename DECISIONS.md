@@ -14,7 +14,7 @@ Proyecto de una asignatura de 4,5 créditos, hecho en pareja. No es un TFG: alca
 - DTOs desde el principio en las respuestas del controller (evita `StackOverflowError` por relaciones bidireccionales al serializar con Jackson).
 - Paquetes transversales, fuera de las features:
   - `auth/`: todo lo de "quién hace la petición": login (`AutenticacionController`, `AutenticacionService`, `AutenticacionDTO`), JWT (`JwtService`, `JwtAuthenticationFilter`, `JwtAuthenticationEntryPoint`), `@UsuarioActual` + `UsuarioActualResolver`, `NoAutenticadoException` y `SinPermisoException`. Separado para que el cambio de cabecera provisional a JWT solo tocara este paquete (y así fue: ningún controller cambió).
-  - `config/`: solo configuración de Spring (`SeguridadConfig`, `WebConfig`, `ErrorController`, `OpenApiConfig`).
+  - `config/`: solo configuración de Spring (`SeguridadConfig`, `WebConfig`, `ErrorController`, `OpenApiConfig`, `SchedulingConfig`).
   - `patch/`: utilidad de JSON Patch compartida por todos los `PATCH` (ver [JSON Patch](#json-patch)). Su `PatchInvalidoException` la convierte en `400` el `ErrorController`.
 - Errores: cada feature tiene su propio `@RestControllerAdvice` en su paquete (`UsuarioErrorHandler`, `GrupoErrorHandler`…), para no editar los dos el mismo fichero. `ErrorController` se queda con el `401`/`403` y con los errores propios de Spring (validación, JSON mal formado, `405`, `415`…), y es el único que hereda de `ResponseEntityExceptionHandler`; si lo heredaran varios, competirían por los mismos errores.
 - **Dependencias entre servicios**: un servicio inyecta **otro servicio** cuando necesita una regla de negocio que ya está escrita allí (permisos, validaciones, cálculos), para no duplicarla; e inyecta un **repositorio** cuando solo necesita datos (leer, comprobar, guardar o borrar filas).
@@ -159,15 +159,37 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
 - **Historial de precios**:
   - Se añade una fila **solo cuando el precio cambia** y el nuevo no es `null`. Se compara con `compareTo`, no con `equals`, para que `80` y `80.00` cuenten como el mismo precio.
   - `fecha_ultima_actualizacion` del regalo y la fecha de la fila son el mismo instante.
-  - Solo lectura para el cliente (`GET`, ordenado del más antiguo al más reciente). Lo escribe el servidor: el `PUT` del regalo y, en la fase 4, el scheduler (`registrarPrecio` está separado para reutilizarlo).
+  - Solo lectura para el cliente (`GET`, ordenado del más antiguo al más reciente). Lo escribe el servidor: el `PUT` del regalo y el [scheduler de precios](#scheduler-de-precios). Los dos pasan por el mismo método privado (`RegaloService.aplicarPrecio`), que compara el precio, actualiza la fecha, añade la fila y dispara las alertas, así que la regla está en un solo sitio.
 - **Alertas de precio**:
   - Cada usuario ve y gestiona **solo las suyas**: el `GET` de la colección devuelve las del usuario del token (`200 []` si no tiene) y tocar la de otro da `403`. Para crearla hay que ser miembro del grupo.
   - **Una por usuario y regalo** (`UNIQUE (regalo_id, usuario_id)`): un segundo `POST` → `409`; para cambiarla se usa `PUT`. Se comprueba antes de insertar para devolver un `409` propio en vez del error de la base de datos.
   - Una alerta de otro regalo da `404` aunque exista: se busca por id **y** regalo (`findByIdAndRegaloId`).
   - `usuarioId`, `regaloId`, fechas e `id` son de solo lectura en el DTO: el usuario sale siempre del token.
-  - `activa` es opcional y por defecto `true`. El `PUT` sustituye umbral y `activa`, y reinicia `fecha_disparo` a `null`: reconfigurarla significa que el aviso anterior ya no vale y el scheduler puede volver a dispararla.
+  - `activa` es opcional y por defecto `true`. El `PUT` sustituye umbral y `activa`, y reinicia `fecha_disparo` a `null`: reconfigurarla significa que el aviso anterior ya no vale y puede volver a dispararse.
+  - **Cuándo salta** (se rellena `fecha_disparo`; no hay notificaciones, el usuario lo ve en el `GET` de sus alertas y queda en el log): si está activa, no había saltado ya y el precio es **menor o igual** que el umbral. Se comprueba en dos momentos:
+    - **Al cambiar el precio** del regalo, sea por el `PUT` del organizador o por el scheduler. Solo cuando el precio cambia, igual que el historial.
+    - **Al crear o modificar la alerta**: si el precio actual ya cumple, salta en ese momento. Si no, una alerta configurada con el precio ya por debajo no avisaría hasta que el precio volviera a cambiar.
+  - Una vez disparada no vuelve a saltar, aunque el precio siga bajando, hasta que el usuario la reconfigure con `PUT`.
   - Sin `PATCH`: con dos campos editables basta el `PUT`.
 - **Borrado del regalo**: se borran antes sus alertas y su historial, en la misma transacción (borrado en cascada a mano, como con los usuarios).
+
+### Scheduler de precios
+
+Fase 4 (Pablo Collazo, rama `feature/scheduler-precios`). Actualiza solo el precio de los regalos enlazados y dispara las alertas.
+
+- **Cuándo**: una vez al día, a las 9:00 (`chipin.precios.cron=0 0 9 * * *`, con `@Scheduled(cron = ...)` y `@EnableScheduling` en `config/SchedulingConfig`). Diario porque los botes duran poco y el plan gratuito de la API tiene créditos limitados. Se usa `cron` y no `fixedDelay` para que la hora no dependa de cuándo arrancó la app. Para la demo se cambia sin tocar el fichero: `./gradlew bootRun --args="--chipin.precios.cron='0 * * * * *'"` (las comillas internas hacen falta, porque Gradle separa `--args` por espacios).
+- **Qué regalos**: solo los de grupos `ABIERTO` (`RegaloService.buscarRegalosParaActualizar`). En un grupo cerrado o completado el regalo ya no se va a comprar, y consultarlo gastaría créditos.
+- **Piezas**:
+  - `ActualizadorPrecios`: el `@Scheduled`. Es un punto de entrada, como un controller pero disparado por el reloj, así que solo usa servicios (`RegaloService` y `ProveedorPrecios`), nunca repositorios.
+  - `RegaloService.actualizarPrecio(regaloId, precio)`: `@Transactional`, **una transacción por regalo**. Si uno falla (red, error de la API, URL rara), `ActualizadorPrecios` lo registra con `warn` y sigue con el resto sin deshacer lo ya guardado. Por eso el bucle está fuera del servicio: `@Transactional` no se aplica a las llamadas dentro de la misma clase.
+  - `ProveedorPrecios`: interfaz con `Optional<BigDecimal> consultarPrecio(Regalo)`. Vacío significa "no hay precio que consultar" (URL no soportada, sin oferta) y el regalo se salta; un fallo de la consulta es una excepción, para que el log diga el motivo real. El scheduler nunca llama a `actualizarPrecio` con `null`, así que un fallo de la API nunca borra un precio.
+- **Proveedores** (se elige con `chipin.precios.proveedor` y `@ConditionalOnProperty`):
+  - `simulado` (por defecto): no consulta nada; varía el precio actual ±5 % y, una de cada cinco veces, lo baja un 20–30 % para que salten alertas en la demo. Sirve también de respaldo si la API falla.
+  - `kwery`: precio real de Amazon con la API de [kwery](https://docs.kwery.co/sources/amazon) (el profesor permitió usar una API externa). `POST https://api.kwery.co/job` con `{"source":"amazon","country":"es","key":"asin","values":[asin],"wait":true}` y `Authorization: Bearer <key>`; el precio es `results[0].content.buybox.price` (el del vendedor principal, en nuevo; no `price_min`, que puede ser de segunda mano). El ASIN se saca de la URL (`/dp/` o `/gp/product/` + 10 caracteres). Kwery devuelve sus errores de validación con HTTP 200 y `"error": true`, así que se comprueban a mano; si la moneda no coincide con la del regalo, se salta.
+- **API key fuera del repo**: `chipin.precios.kwery.api-key=${KWERY_API_KEY:}`. Se lee de la variable de entorno o de un fichero `.env` local (`spring.config.import=optional:file:.env[.properties]`), que está en `.gitignore`. Sin key, la app no arranca en modo `kwery`; en modo `simulado` no hace falta.
+- **Limitaciones conocidas**:
+  - Solo Amazon España (`chipin.precios.kwery.pais=es`). Kwery tiene más fuentes (eBay, AliExpress…), pero cada una identifica el producto de forma distinta, y las de comparadores (Google Shopping, Klarna) darían el precio más bajo de muchas tiendas, no el del enlace. Los regalos de otras tiendas conservan el precio que pone el organizador. Añadir una fuente solo toca `ProveedorPreciosKwery`.
+  - Los tests no prueban el proveedor de kwery (dependería de la red y gastaría créditos); se probó a mano con un producto real. Sí están probados `actualizarPrecio` y el disparo de alertas.
 
 ### Modificación y borrado de usuarios
 
@@ -251,7 +273,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 0. Base | Proyecto Spring Boot + Postgres | ✅ Hecho |
 | 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Hecho (PRs #2–#6; flecos en #11, #12 y #15) |
 | 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | ✅ Hecho: `feature/regalo` (con `RegaloServiceTest` y `AlertaPrecioServiceTest`) y `feature/aportacion` (con `AportacionServiceTest`, ver [Reglas de aportaciones](#reglas-de-aportaciones)); refresh token y logout (#16) |
-| 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔄 En curso: configuración de Swagger hecha (`feature/swagger`); faltan las anotaciones de los controllers y los tests |
-| 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔲 Pendiente |
+| 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | 🔄 En curso: configuración de Swagger (#17) y anotaciones de usuario, autenticación y regalo (#18) hechas; faltan las de grupo y aportación, y los tests de autenticación de extremo a extremo |
+| 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔄 Scheduler hecho (`feature/scheduler-precios`, ver [Scheduler de precios](#scheduler-de-precios)); Stripe opcional, pendiente |
 | 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |
 | 6. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |
