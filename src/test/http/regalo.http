@@ -153,3 +153,37 @@ Content-Type: application/json
 ### Historial del regalo recreado (200, solo 1 precio: 85.00; el historial anterior se borró con el regalo)
 GET http://localhost:8080/grupos/1/regalo/historial-precios
 Authorization: {{token}}
+
+
+# --- Demo del scheduler con kwery ---
+# Arrancar con: ./gradlew bootRun --args="--chipin.precios.proveedor=kwery --chipin.precios.cron='0 * * * * *'"
+# Antes: login de John (primera petición) y de Jane (última) en tokens.http
+
+### Demo 1: John pone un regalo real de Amazon a 369 € (200)
+PUT http://localhost:8080/grupos/1/regalo
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://www.amazon.es/dp/B0DYD56G2Y",
+  "nombre": "DJI Osmo Nano (128 GB)",
+  "tienda": "Amazon",
+  "precioActual": 369.00
+}
+
+### Demo 2: Jane quiere que le avisen si baja de 350 € (200). La alerta 1 es la suya en el seed
+PUT http://localhost:8080/grupos/1/regalo/alertas-precio/1
+Authorization: {{tokenJane}}
+Content-Type: application/json
+
+{
+  "precioUmbral": 350.00
+}
+
+### Demo 3: tras el siguiente minuto, el precio real de kwery (349) y su historial
+GET http://localhost:8080/grupos/1/regalo/historial-precios
+Authorization: {{token}}
+
+### Demo 4: la alerta de Jane ya ha saltado (fechaDisparo con fecha)
+GET http://localhost:8080/grupos/1/regalo/alertas-precio
+Authorization: {{tokenJane}}
