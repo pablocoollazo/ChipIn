@@ -1,10 +1,8 @@
 package com.chipin.regalo;
 
 import com.chipin.auth.SinPermisoException;
-import com.chipin.grupo.Grupo;
-import com.chipin.grupo.GrupoNoEncontradoException;
-import com.chipin.grupo.GrupoRepository;
-import com.chipin.grupo.MiembroGrupoRepository;
+import com.chipin.grupo.*;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +15,7 @@ import java.util.List;
 
 @Service
 @NullMarked
+@Slf4j
 public class RegaloService {
     private static final String MONEDA_POR_DEFECTO = "EUR";
 
@@ -67,23 +66,15 @@ public class RegaloService {
             regalo.setGrupo(grupo);
         }
 
-        boolean precioCambia = precioCambia(regalo.getPrecioActual(), dto.precioActual());
-        Instant ahora = Instant.now();
-        if (precioCambia) {
-            regalo.setFechaUltimaActualizacion(dto.precioActual() == null ? null : ahora);
-        }
-
         regalo.setUrl(dto.url());
         regalo.setNombre(dto.nombre());
         regalo.setImagenUrl(dto.imagenUrl());
         regalo.setTienda(dto.tienda());
-        regalo.setPrecioActual(dto.precioActual());
         regalo.setMoneda(dto.moneda() == null ? MONEDA_POR_DEFECTO : dto.moneda());
 
         Regalo guardado = regaloRepository.save(regalo);
-        if (precioCambia && dto.precioActual() != null) {
-            registrarPrecio(guardado, dto.precioActual(), ahora);
-        }
+
+        aplicarPrecio(guardado, dto.precioActual());
 
         return new ResultadoGuardar(RegaloDTO.from(guardado), creado);
     }
@@ -98,6 +89,15 @@ public class RegaloService {
         alertaPrecioRepository.deleteByRegaloId(regalo.getId());
         historialPrecioRepository.deleteByRegaloId(regalo.getId());
         regaloRepository.delete(regalo);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void actualizarPrecio(Long regaloId, BigDecimal precioNuevo) {
+        regaloRepository.findById(regaloId).ifPresent(regalo -> aplicarPrecio(regalo, precioNuevo));
+    }
+
+    public List<Regalo> buscarRegalosParaActualizar() {
+        return regaloRepository.findByGrupoEstado(EstadoGrupo.ABIERTO);
     }
 
     private Grupo buscarGrupo(Long grupoId) throws GrupoNoEncontradoException {
@@ -132,5 +132,32 @@ public class RegaloService {
             return anterior != nuevo;
         }
         return anterior.compareTo(nuevo) != 0;
+    }
+
+    private void dispararAlertas(Regalo regalo, BigDecimal precioNuevo, Instant fecha) {
+        alertaPrecioRepository
+                .findByRegaloIdAndActivaTrueAndFechaDisparoIsNullAndPrecioUmbralGreaterThanEqual(
+                        regalo.getId(), precioNuevo)
+                .forEach(alerta -> {
+                    alerta.setFechaDisparo(fecha);
+                    log.info(
+                            "Disparando alerta de precio {} para regalo {} con precio nuevo {} para usuario {}",
+                            alerta.getId(),
+                            regalo.getId(),
+                            precioNuevo,
+                            alerta.getUsuario().getId());
+                });
+    }
+
+    private void aplicarPrecio(Regalo regalo, @Nullable BigDecimal precioNuevo) {
+        if (precioCambia(regalo.getPrecioActual(), precioNuevo)) {
+            Instant ahora = Instant.now();
+            regalo.setPrecioActual(precioNuevo);
+            regalo.setFechaUltimaActualizacion(precioNuevo == null ? null : ahora);
+            if (precioNuevo != null) {
+                registrarPrecio(regalo, precioNuevo, ahora);
+                dispararAlertas(regalo, precioNuevo, ahora);
+            }
+        }
     }
 }
