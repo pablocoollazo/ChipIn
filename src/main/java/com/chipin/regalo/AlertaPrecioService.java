@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -42,6 +44,7 @@ public class AlertaPrecioService {
         alerta.setUsuario(usuarioRepository.getReferenceById(usuarioActual));
         alerta.setPrecioUmbral(dto.precioUmbral());
         alerta.setActiva(activaOPorDefecto(dto.activa()));
+        dispararSiYaSeCumple(alerta, regalo);
 
         return AlertaPrecioDTO.from(alertaPrecioRepository.save(alerta));
     }
@@ -68,6 +71,7 @@ public class AlertaPrecioService {
         alerta.setPrecioUmbral(dto.precioUmbral());
         alerta.setActiva(activaOPorDefecto(dto.activa()));
         alerta.setFechaDisparo(null);
+        dispararSiYaSeCumple(alerta, alerta.getRegalo());
         return AlertaPrecioDTO.from(alertaPrecioRepository.save(alerta));
     }
 
@@ -93,5 +97,15 @@ public class AlertaPrecioService {
 
     private static boolean activaOPorDefecto(@Nullable Boolean activa) {
         return activa == null || activa;
+    }
+
+    private static void dispararSiYaSeCumple(AlertaPrecio alerta, Regalo regalo) {
+        BigDecimal precio = regalo.getPrecioActual();
+        if (!alerta.isActiva() || precio == null) {
+            return;
+        }
+        if (alerta.getPrecioUmbral().compareTo(precio) >= 0) {
+            alerta.setFechaDisparo(Instant.now());
+        }
     }
 }

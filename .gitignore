@@ -67,3 +67,6 @@ out/
 
 # Keystores (nunca al repo)
 *.p12
+
+# Secretos locales (API keys): nunca al repo
+.env

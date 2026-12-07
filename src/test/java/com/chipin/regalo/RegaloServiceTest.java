@@ -53,6 +53,12 @@ class RegaloServiceTest {
         return historialPrecioRepository.findByRegaloIdOrderByFechaAsc(regaloDelGrupo().getId());
     }
 
+    private AlertaPrecio alertaDeJane() {
+        return alertaPrecioRepository
+                .findByRegaloIdAndUsuarioId(regaloDelGrupo().getId(), JANE)
+                .getFirst();
+    }
+
     // --- get ---
 
     @Test
@@ -219,5 +225,103 @@ class RegaloServiceTest {
     @Test
     void deleteDeGrupoInexistenteLanza404() {
         assertThrows(GrupoNoEncontradoException.class, () -> regaloService.delete(INEXISTENTE, JOHN));
+    }
+
+    // --- alertas de precio (la de Jane avisa a 75 €; el regalo está a 89.99 €) ---
+
+    @Test
+    void guardarPorDebajoDelUmbralDisparaLaAlerta() throws Exception {
+        RegaloService.ResultadoGuardar resultado =
+                regaloService.guardar(GRUPO, datos(URL, new BigDecimal("70.00"), null), JOHN);
+
+        // La alerta salta en el mismo instante en que cambia el precio
+        assertEquals(resultado.regalo().fechaUltimaActualizacion(), alertaDeJane().getFechaDisparo());
+    }
+
+    @Test
+    void guardarJustoEnElUmbralDisparaLaAlerta() throws Exception {
+        regaloService.guardar(GRUPO, datos(URL, new BigDecimal("75.00"), null), JOHN);
+
+        assertNotNull(alertaDeJane().getFechaDisparo());
+    }
+
+    @Test
+    void guardarPorEncimaDelUmbralNoDisparaLaAlerta() throws Exception {
+        regaloService.guardar(GRUPO, datos(URL, new BigDecimal("80.00"), null), JOHN);
+
+        assertNull(alertaDeJane().getFechaDisparo());
+        assertEquals(4, historial().size());
+    }
+
+    @Test
+    void guardarConElMismoPrecioNoDisparaLaAlerta() throws Exception {
+        // Ya estaba por debajo del umbral, pero el precio no cambia: no hay nada que avisar
+        alertaDeJane().setPrecioUmbral(new BigDecimal("95.00"));
+
+        regaloService.guardar(GRUPO, datos(URL, new BigDecimal("89.99"), null), JOHN);
+
+        assertNull(alertaDeJane().getFechaDisparo());
+        assertEquals(3, historial().size());
+    }
+
+    @Test
+    void guardarSinPrecioNoDisparaLaAlerta() throws Exception {
+        regaloService.guardar(GRUPO, datos(URL, null, null), JOHN);
+
+        assertNull(alertaDeJane().getFechaDisparo());
+    }
+
+    @Test
+    void unaAlertaYaDisparadaNoVuelveASaltar() throws Exception {
+        Instant primerDisparo = Instant.parse("2026-01-01T00:00:00Z");
+        alertaDeJane().setFechaDisparo(primerDisparo);
+
+        regaloService.guardar(GRUPO, datos(URL, new BigDecimal("60.00"), null), JOHN);
+
+        assertEquals(primerDisparo, alertaDeJane().getFechaDisparo());
+    }
+
+    @Test
+    void unaAlertaInactivaNoSalta() throws Exception {
+        alertaDeJane().setActiva(false);
+
+        regaloService.guardar(GRUPO, datos(URL, new BigDecimal("60.00"), null), JOHN);
+
+        assertNull(alertaDeJane().getFechaDisparo());
+    }
+
+    // --- actualizarPrecio (scheduler) ---
+
+    @Test
+    void actualizarPrecioCambiaElPrecioAnadeHistorialYDisparaLaAlerta() {
+        Regalo regalo = regaloDelGrupo();
+        Instant antes = regalo.getFechaUltimaActualizacion();
+
+        regaloService.actualizarPrecio(regalo.getId(), new BigDecimal("70.00"));
+
+        Regalo actualizado = regaloDelGrupo();
+        assertEquals(0, new BigDecimal("70.00").compareTo(actualizado.getPrecioActual()));
+        assertTrue(actualizado.getFechaUltimaActualizacion().isAfter(antes));
+        List<HistorialPrecio> historial = historial();
+        assertEquals(4, historial.size());
+        assertEquals(0, new BigDecimal("70.00").compareTo(historial.get(3).getPrecio()));
+        assertEquals(actualizado.getFechaUltimaActualizacion(), alertaDeJane().getFechaDisparo());
+    }
+
+    @Test
+    void actualizarPrecioConElMismoPrecioNoHaceNada() {
+        Regalo regalo = regaloDelGrupo();
+        Instant antes = regalo.getFechaUltimaActualizacion();
+
+        regaloService.actualizarPrecio(regalo.getId(), new BigDecimal("89.99"));
+
+        assertEquals(antes, regaloDelGrupo().getFechaUltimaActualizacion());
+        assertEquals(3, historial().size());
+    }
+
+    @Test
+    void actualizarPrecioDeRegaloInexistenteNoLanzaNada() {
+        // Puede pasar si se borra el regalo mientras corre el scheduler
+        assertDoesNotThrow(() -> regaloService.actualizarPrecio(INEXISTENTE, new BigDecimal("70.00")));
     }
 }

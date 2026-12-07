@@ -63,7 +63,7 @@ Content-Type: application/json
     client.global.set("tokenJane", response.headers.valueOf("Authorization"));
 %}
 
-# --- Refresh token y logout ---
+### --- Refresh token y logout ---
 # Ejecutar en orden. Empieza con un login nuevo para partir de un refresh token sin usar.
 
 ### Login (204). Guarda el access token y el refresh token

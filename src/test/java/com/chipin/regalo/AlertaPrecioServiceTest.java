@@ -279,4 +279,45 @@ class AlertaPrecioServiceTest {
                 AlertaPrecioNoEncontradaException.class,
                 () -> alertaPrecioService.delete(GRUPO, INEXISTENTE, JANE));
     }
+
+    // --- disparo al configurar la alerta (el regalo está a 89.99 €) ---
+
+    @Test
+    void crearConElPrecioYaPorDebajoDelUmbralDisparaAlMomento() throws Exception {
+        AlertaPrecioDTO creada = alertaPrecioService.crear(GRUPO, datos("95.00", null), JOHN);
+
+        assertNotNull(creada.fechaDisparo());
+    }
+
+    @Test
+    void crearConElUmbralIgualAlPrecioDisparaAlMomento() throws Exception {
+        AlertaPrecioDTO creada = alertaPrecioService.crear(GRUPO, datos("89.99", null), JOHN);
+
+        assertNotNull(creada.fechaDisparo());
+    }
+
+    @Test
+    void crearDesactivadaNoDisparaAunqueSeCumplaElUmbral() throws Exception {
+        AlertaPrecioDTO creada = alertaPrecioService.crear(GRUPO, datos("95.00", false), JOHN);
+
+        assertNull(creada.fechaDisparo());
+    }
+
+    @Test
+    void putConElPrecioYaPorDebajoDelNuevoUmbralDisparaAlMomento() throws Exception {
+        AlertaPrecioDTO actualizada = alertaPrecioService.put(GRUPO, alertaDeJane(), datos("95.00", null), JANE);
+
+        assertNotNull(actualizada.fechaDisparo());
+    }
+
+    @Test
+    void putEnRegaloSinPrecioNoDispara() throws Exception {
+        RegaloDTO sinPrecio =
+                new RegaloDTO(null, null, "https://www.amazon.es/dp/B0EXAMPLE", "Auriculares", null, null, null, null, null);
+        regaloService.guardar(GRUPO, sinPrecio, JOHN);
+
+        AlertaPrecioDTO actualizada = alertaPrecioService.put(GRUPO, alertaDeJane(), datos("95.00", null), JANE);
+
+        assertNull(actualizada.fechaDisparo());
+    }
 }
