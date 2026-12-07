@@ -1,6 +1,7 @@
 package com.chipin.aportacion;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -10,16 +11,51 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 // El usuario al hacer la aportación solo debe indicar el importe y la forma. Opcionalmente añade un comentario
-public record AportacionDTO(@JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
-                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long grupoId,
-                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long usuarioId,
-                            @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal importe,
-                            @NotNull MetodoPago metodo,
-                            @Size(max = 255) String comentario,
-                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) EstadoAportacion estado,
-                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant fechaCreacion,
-                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant fechaMarcadoPagado,
-                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant fechaConfirmacion) {
+public record AportacionDTO(
+        @Schema(description = "Asignado por el servidor. Identificador de la aportación.", example = "1")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        Long id,
+
+        @Schema(description = "Asignado por el servidor. Identificador del grupo al que está asociada la aportación.",
+                example = "1")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        Long grupoId,
+
+        @Schema(description = "Asignado por el servidor. Identificador del usuario que realiza la aportación.",
+                example = "1")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        Long usuarioId,
+
+        @Schema(description = "Importe aportado, con dos dígitos decimales.", example = "12.34")
+        @NotNull @Positive @Digits(integer = 8, fraction = 2)
+        BigDecimal importe,
+
+        @Schema(description = "Método empleado (Manual) para realizar el pago.", example = "MANUAL")
+        @NotNull
+        MetodoPago metodo,
+
+        @Schema(description = "Anotación opcional que puede añadir el usuario que hace la aportación.",
+                example = "Esta es la primera mitad de lo que debo. Cuando cobre mando la segunda parte.")
+        @Size(max = 255)
+        String comentario,
+
+        @Schema(description = "Asignado por el servidor. Estado en el que se encuentra la aportación (" +
+                "PENDIENTE, MARCADA_PAGADA, CONFIRMADA o RECHAZADA).", example = "MARCADA_PAGADA")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        EstadoAportacion estado,
+
+        @Schema(description = "Asignado por el servidor. Fecha en la que se hace la aportación.")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        Instant fechaCreacion,
+
+        @Schema(description = "Asignado por el servidor. Fecha en la que el usuario la marca como pagada.")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        Instant fechaMarcadoPagado,
+
+        @Schema(description = "Asignado por el servidor. Fecha en la que el creador confirma la aportación. " +
+                "Si se rechaza o no se ha confirmado, tiene null.")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        Instant fechaConfirmacion) {
 
     // Metodo para convertir un objeto Aportacion a AportacionDTO
     public static AportacionDTO from(Aportacion aportacion) {
