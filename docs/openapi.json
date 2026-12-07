@@ -1,0 +1,2962 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ChipIn API",
+    "description": "API REST de botes compartidos para regalos y gastos en grupo. Autenticación con JWT: haz login en POST /tokens y pega el token en \"Authorize\".",
+    "version": "0.0.1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Generated server url"
+    }
+  ],
+  "security": [
+    {
+      "jwt": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Usuarios",
+      "description": "Registro y gestión de usuarios"
+    },
+    {
+      "name": "Aportaciones",
+      "description": "Aportaciones de los miembros al bote de un grupo."
+    },
+    {
+      "name": "Regalo",
+      "description": "Regalo del grupo e historial de precios"
+    },
+    {
+      "name": "Autenticación",
+      "description": "Login, renovación del token y cierre de sesión"
+    },
+    {
+      "name": "Alertas de precio",
+      "description": "Avisos de bajada de precio del regalo; cada usuario gestiona las suyas"
+    },
+    {
+      "name": "Grupos",
+      "description": "Grupos creados para la recaudación de un bote."
+    }
+  ],
+  "paths": {
+    "/usuarios/{id}": {
+      "get": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Obtener un usuario",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usuario encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Reemplazar un usuario",
+        "description": "Sustituye todos los campos, contraseña incluida. Solo sobre tu propio usuario.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsuarioDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Usuario actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No es tu usuario",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email ya registrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Borrar un usuario",
+        "description": "Solo tu propio usuario. No se puede borrar si ha creado algún grupo o tiene aportaciones; si solo es miembro de grupos, sale de ellos.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Usuario borrado"
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No es tu usuario",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Has creado algún grupo o tienes aportaciones",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Modificar un usuario",
+        "description": "Operaciones JSON Patch (`add`, `remove`, `replace`). Solo sobre tu propio usuario.",
+        "operationId": "patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json-patch+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OperacionPatch"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Usuario actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos o patch inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No es tu usuario",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email ya registrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{grupoId}/regalo": {
+      "get": {
+        "tags": [
+          "Regalo"
+        ],
+        "summary": "Obtener el regalo",
+        "description": "Solo miembros del grupo.",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Regalo encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegaloDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo o regalo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Regalo"
+        ],
+        "summary": "Crear o reemplazar el regalo",
+        "description": "Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Solo el creador del grupo.",
+        "operationId": "put",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegaloDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Regalo reemplazado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegaloDTO"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Regalo creado",
+            "headers": {
+              "Location": {
+                "description": "URL del regalo",
+                "style": "simple"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegaloDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres el creador del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Regalo"
+        ],
+        "summary": "Borrar el regalo",
+        "description": "Borra también su historial y sus alertas. Solo el creador del grupo.",
+        "operationId": "delete_1",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Regalo borrado"
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres el creador del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo o regalo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{grupoId}/regalo/alertas-precio/{alertaId}": {
+      "get": {
+        "tags": [
+          "Alertas de precio"
+        ],
+        "summary": "Obtener una alerta",
+        "description": "Solo tus propias alertas.",
+        "operationId": "get_2",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "alertaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alerta encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertaPrecioDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro o la alerta no es tuya",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo, regalo o alerta no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Alertas de precio"
+        ],
+        "summary": "Reemplazar una alerta",
+        "description": "Sustituye el umbral y `activa`, y la rearma para que pueda volver a dispararse. Solo tus propias alertas.",
+        "operationId": "put_1",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "alertaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertaPrecioDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Alerta actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertaPrecioDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro o la alerta no es tuya",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo, regalo o alerta no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Alertas de precio"
+        ],
+        "summary": "Borrar una alerta",
+        "description": "Solo tus propias alertas.",
+        "operationId": "delete_2",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "alertaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Alerta borrada"
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro o la alerta no es tuya",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo, regalo o alerta no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usuarios": {
+      "get": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Listar usuarios",
+        "description": "Resultados paginados. `sort` admite varios campos; con `-` delante, orden descendente (p. ej. `-fechaRegistro`).",
+        "operationId": "get_3",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Campos: id, nombre, email y fechaRegistro. Con `-` delante, descendente.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de usuarios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelUsuarioDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "page, size o sort no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Registrar un usuario",
+        "description": "Público, no requiere token. La contraseña se guarda cifrada y nunca se devuelve.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsuarioDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Usuario creado",
+            "headers": {
+              "Location": {
+                "description": "URL del usuario creado",
+                "style": "simple"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email ya registrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/tokens": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Iniciar sesión",
+        "description": "Público. Devuelve el token de acceso en la cabecera `Authorization` (`Bearer …`) y el refresh token en `Refresh-Token`, sin cuerpo. El token de acceso autentica las peticiones a la API; el refresh token sirve para obtener uno nuevo en `POST /refresh-tokens` cuando caduque.",
+        "operationId": "create_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutenticacionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Login correcto",
+            "headers": {
+              "Authorization": {
+                "description": "Token de acceso: `Bearer <jwt>` (15 min)",
+                "style": "simple"
+              },
+              "Refresh-Token": {
+                "description": "Token para renovar el de acceso (7 días)",
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/refresh-tokens": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Renovar token de acceso",
+        "description": "Público. Recibe el refresh token en la cabecera `Refresh-Token` y devuelve un token de acceso nuevo en `Authorization` (`Bearer …`) y un refresh token nuevo en `Refresh-Token`, sin cuerpo. El refresh token rota: el anterior deja de valer, así que el cliente debe guardar el nuevo.",
+        "operationId": "renovar",
+        "parameters": [
+          {
+            "name": "Refresh-Token",
+            "in": "header",
+            "description": "Refresh token recibido en el login o en la última renovación",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Renovación correcta",
+            "headers": {
+              "Authorization": {
+                "description": "Nuevo token de acceso: `Bearer <jwt>` (15 min)",
+                "style": "simple"
+              },
+              "Refresh-Token": {
+                "description": "Nuevo refresh token (7 días); sustituye al anterior",
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "description": "Refresh token ausente, inválido o caducado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "delete": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Cerrar sesión",
+        "description": "Público. Recibe el refresh token en la cabecera `Refresh-Token` y lo invalida, de modo que no se pueda usar para renovar el token de acceso. Es idempotente: si el token no existe o ya estaba revocado, también devuelve 204. El token de acceso no se puede revocar, pero caduca en 15 minutos. Sin cuerpo.",
+        "operationId": "revocar",
+        "parameters": [
+          {
+            "name": "Refresh-Token",
+            "in": "header",
+            "description": "Refresh token a invalidar",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cierre de sesión correcto"
+          },
+          "401": {
+            "description": "Falta la cabecera `Refresh-Token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/miembros": {
+      "post": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Unirse a un grupo",
+        "description": "Quien hace la petición se une como miembro al grupo de ese código de invitación. El grupo tiene que estar `ABIERTO`.",
+        "operationId": "join",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnirseGrupoDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Te has unido al grupo",
+            "headers": {
+              "Location": {
+                "description": "URL del nuevo miembro (/grupos/{id}/miembros/{usuarioId})",
+                "style": "simple"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembroDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta el código de invitación o es demasiado largo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código de invitación no válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El grupo no está abierto, o ya eres miembro",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos": {
+      "post": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Crear un grupo",
+        "description": "El usuario que hace la petición queda como creador y primer miembro. El grupo empieza abierto con un código de invitación generado.",
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrupoDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Grupo creado correctamente.",
+            "headers": {
+              "Location": {
+                "description": "Ubicación del grupo creado.",
+                "style": "simple"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{id}/aportaciones": {
+      "get": {
+        "tags": [
+          "Aportaciones"
+        ],
+        "summary": "Listar las aportaciones de un grupo",
+        "description": "Cualquier miembro ve todas las aportaciones del grupo, paginadas. `sort` admite varios campos; con `-` delante, el orden es descendente. Por defecto, las más recientes primero (`-fechaCreacion`).",
+        "operationId": "getAportaciones",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Campos: id, importe, metodo, estado, fechaCreacion, fechaMarcadoPagado y fechaConfirmacion. Con `-` delante, descendente.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "default": [
+                "-fechaCreacion"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de aportaciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelAportacionDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "page, size o sort no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Aportaciones"
+        ],
+        "summary": "Crear una aportación",
+        "description": "Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. De momento solo se admite el método `MANUAL`, y la aportación empieza `PENDIENTE`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.",
+        "operationId": "create_3",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Clave única para cada aportación (máx. 64). Si se reintenta la petición con la misma clave, no se crea otra aportación.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 0
+            },
+            "example": "3f1c9a2e-7b4d-4e8a-9c1f-2a5b6d7e8f90"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AportacionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Aportación creada",
+            "headers": {
+              "Location": {
+                "description": "URL de la aportación creada",
+                "style": "simple"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AportacionDTO"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Reintento con la misma clave: la aportación ya existía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AportacionDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos, falta la Idempotency-Key o el método es AUTOMATICO",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Clave usada por otro usuario o en otro grupo, o grupo no abierto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{grupoId}/regalo/alertas-precio": {
+      "get": {
+        "tags": [
+          "Alertas de precio"
+        ],
+        "summary": "Listar mis alertas",
+        "description": "Devuelve solo tus alertas. Solo miembros del grupo.",
+        "operationId": "listar",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tus alertas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertaPrecioDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo o regalo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Alertas de precio"
+        ],
+        "summary": "Crear una alerta",
+        "description": "Una por usuario y regalo. `activa` es opcional (por defecto `true`). Solo miembros del grupo.",
+        "operationId": "crear",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertaPrecioDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Alerta creada",
+            "headers": {
+              "Location": {
+                "description": "URL de la alerta creada",
+                "style": "simple"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertaPrecioDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo o regalo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya tienes una alerta para este regalo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{id}": {
+      "get": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Obtener un grupo",
+        "description": "Solo lo ven sus miembros, y `totalRecaudado` suma las aportaciones confirmadas.",
+        "operationId": "get_4",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grupo encontrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Modificar un grupo",
+        "description": "Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.",
+        "operationId": "patchGrupo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json-patch+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OperacionPatch"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Grupo actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ruta no permitida o grupo resultante inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres el creador del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transición de estado no válida, o quedan aportaciones sin resolver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{id}/miembros/{usuarioId}": {
+      "get": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Obtener un miembro del grupo",
+        "description": "Solo pueden consultarlo los miembros del grupo.",
+        "operationId": "getMiembro",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "usuarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Miembro encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembroDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado, o el usuario no es miembro",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Salir de un grupo o expulsar a un miembro",
+        "description": "Si `usuarioId` eres tú, sales del grupo; si eres el creador, expulsas a ese miembro. El creador no puede salir, y nadie con aportaciones en el grupo puede salir ni ser expulsado.",
+        "operationId": "deleteMiembro",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "usuarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Miembro eliminado"
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro, o no eres ni el creador ni ese miembro",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado, o el usuario no es miembro",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El creador no puede salir, o el miembro tiene aportaciones en el grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Asignar o quitar la cuota de un miembro",
+        "description": "Solo el creador. Operaciones JSON Patch sobre `/cuotaAsignada`: `replace` con un valor positivo para asignarla, o `remove` para quitarla.",
+        "operationId": "patchMiembro",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "usuarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json-patch+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OperacionPatch"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Cuota actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiembroDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ruta no permitida o cuota inválida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro, o no eres el creador",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado, o el usuario no es miembro",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{id}/aportaciones/{aportacionId}": {
+      "get": {
+        "tags": [
+          "Aportaciones"
+        ],
+        "summary": "Obtener una aportación",
+        "description": "Solo pueden consultarla los miembros del grupo.",
+        "operationId": "get_5",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "aportacionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aportación encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AportacionDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado, o la aportación no existe en ese grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Aportaciones"
+        ],
+        "summary": "Cambiar el estado de una aportación",
+        "description": "Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar.",
+        "operationId": "patch_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "aportacionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json-patch+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OperacionPatch"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Estado actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AportacionDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ruta no permitida, o estado nulo o inexistente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro, o ese cambio de estado no te corresponde",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado, o la aportación no existe en ese grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transición de estado no válida, o grupo completado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usuarios/{id}/grupos": {
+      "get": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Listar mis grupos",
+        "description": "Grupos de los que eres miembro, paginados. Solo puedes ver los tuyos. `sort` admite varios campos; con `-` delante, el orden es descendente (por ejemplo, `-fechaCreacion`).",
+        "operationId": "getGrupos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Campos: id, nombre, importeObjetivo, estado, fechaLimite y fechaCreacion. Con `-` delante, descendente.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de grupos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelGrupoDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "page, size o sort no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No es tu usuario",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{id}/miembros": {
+      "get": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Obtener los miembros de un grupo",
+        "description": "Consulta para obtener los miembros de un grupo, la cual solo puede hacer uno de ellos.",
+        "operationId": "getMiembros",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Miembros del grupo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MiembroDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grupos/{grupoId}/regalo/historial-precios": {
+      "get": {
+        "tags": [
+          "Regalo"
+        ],
+        "summary": "Listar el historial de precios",
+        "description": "Del más antiguo al más reciente. Solo miembros del grupo.",
+        "operationId": "getHistorialPrecios",
+        "parameters": [
+          {
+            "name": "grupoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historial de precios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistorialPrecioDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres miembro del grupo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Grupo o regalo no encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "UsuarioDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador único del usuario",
+            "example": 1,
+            "readOnly": true
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre visible del usuario",
+            "example": "Juan Pérez",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Correo electrónico del usuario",
+            "example": "juan.perez@example.com",
+            "maxLength": 150,
+            "minLength": 0
+          },
+          "password": {
+            "type": "string",
+            "description": "Contraseña del usuario",
+            "example": "password123",
+            "maxLength": 72,
+            "minLength": 0,
+            "writeOnly": true
+          },
+          "fechaRegistro": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de registro del usuario",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "nombre",
+          "password"
+        ]
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        }
+      },
+      "RegaloDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador del regalo",
+            "example": 1,
+            "readOnly": true
+          },
+          "grupoId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grupo al que pertenece",
+            "example": 1,
+            "readOnly": true
+          },
+          "url": {
+            "type": "string",
+            "description": "Enlace al producto",
+            "example": "https://www.amazon.es/dp/B0EXAMPLE",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre del producto",
+            "example": "Auriculares inalámbricos",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "imagenUrl": {
+            "type": "string",
+            "description": "Imagen del producto",
+            "example": "https://example.com/auriculares.jpg",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "tienda": {
+            "type": "string",
+            "description": "Tienda donde se vende",
+            "example": "Amazon",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "precioActual": {
+            "type": "number",
+            "description": "Último precio conocido",
+            "example": 79.99,
+            "exclusiveMinimum": 0
+          },
+          "moneda": {
+            "type": "string",
+            "description": "Código de moneda ISO 4217; `EUR` si no se indica",
+            "example": "EUR",
+            "pattern": "[A-Z]{3}"
+          },
+          "fechaUltimaActualizacion": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último cambio de precio",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "AlertaPrecioDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la alerta",
+            "example": 1,
+            "readOnly": true
+          },
+          "regaloId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Regalo vigilado",
+            "example": 1,
+            "readOnly": true
+          },
+          "usuarioId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Dueño de la alerta (sale del token)",
+            "example": 1,
+            "readOnly": true
+          },
+          "precioUmbral": {
+            "type": "number",
+            "description": "Avisar cuando el precio baje de este importe",
+            "example": 65.0,
+            "exclusiveMinimum": 0
+          },
+          "activa": {
+            "type": "boolean",
+            "description": "Si la alerta está activa; por defecto `true`",
+            "example": true
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de creación",
+            "readOnly": true
+          },
+          "fechaDisparo": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo se disparó; `null` si todavía no",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "precioUmbral"
+        ]
+      },
+      "AutenticacionDTO": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Email del usuario",
+            "example": "ana@example.com",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string",
+            "description": "Contraseña",
+            "example": "1234",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "UnirseGrupoDTO": {
+        "type": "object",
+        "properties": {
+          "codigoInvitacion": {
+            "type": "string",
+            "description": "Código introducido para unirse a un grupo.",
+            "example": "DEMO2026",
+            "maxLength": 12,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "codigoInvitacion"
+        ]
+      },
+      "MiembroDTO": {
+        "type": "object",
+        "properties": {
+          "grupoId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador del grupo del que es miembro el usuario.",
+            "example": 1
+          },
+          "usuarioId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador del usuario miembro del grupo.",
+            "example": 1
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre del usuario.",
+            "example": "Juan Pérez"
+          },
+          "cuotaAsignada": {
+            "type": "number",
+            "description": "Cuota orientativa asignada por el creador. Null si no tiene.",
+            "example": 23.74,
+            "exclusiveMinimum": 0
+          },
+          "fechaUnion": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha en la que el miembro se unió al grupo."
+          }
+        }
+      },
+      "GrupoDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Asignado por el servidor. Identificador del grupo.",
+            "example": 1,
+            "readOnly": true
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre del grupo.",
+            "example": "Cumple de Pablo",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "descripcion": {
+            "type": "string",
+            "description": "Descripción del grupo.",
+            "example": "Grupo creado para el regalo de Pablo.",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "importeObjetivo": {
+            "type": "number",
+            "description": "Importe que se desea alcanzar con el grupo. Dos cifras decimales.",
+            "example": 120.0,
+            "exclusiveMinimum": 0
+          },
+          "creadorId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Asignado por el servidor. Identificador del usuario creador del grupo.",
+            "example": 1,
+            "readOnly": true
+          },
+          "codigoInvitacion": {
+            "type": "string",
+            "description": "Asignado por el servidor. Código usado para unirse al grupo.",
+            "example": "DEMO2026",
+            "readOnly": true
+          },
+          "estado": {
+            "type": "string",
+            "description": "Asignado por el servidor. Estado en el que se encuentra el grupo (ABIERTO, CERRADO o COMPLETADO). Lo cambia el creador con PATCH.",
+            "enum": [
+              "ABIERTO",
+              "CERRADO",
+              "COMPLETADO"
+            ],
+            "example": "ABIERTO",
+            "readOnly": true
+          },
+          "fechaLimite": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha, asignada por el creador, en la que se termina la recaudación."
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Asignado por el servidor. Fecha en la que se crea el grupo.",
+            "readOnly": true
+          },
+          "totalRecaudado": {
+            "type": "number",
+            "description": "Asignado por el servidor. Suma del total que se ha recaudado hasta el momento. Solo cuentan las confirmadas.",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "importeObjetivo",
+          "nombre"
+        ]
+      },
+      "AportacionDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Asignado por el servidor. Identificador de la aportación.",
+            "example": 1,
+            "readOnly": true
+          },
+          "grupoId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Asignado por el servidor. Identificador del grupo al que está asociada la aportación.",
+            "example": 1,
+            "readOnly": true
+          },
+          "usuarioId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Asignado por el servidor. Identificador del usuario que realiza la aportación.",
+            "example": 1,
+            "readOnly": true
+          },
+          "importe": {
+            "type": "number",
+            "description": "Importe aportado, con dos dígitos decimales.",
+            "example": 12.34,
+            "exclusiveMinimum": 0
+          },
+          "metodo": {
+            "type": "string",
+            "description": "Método empleado (Manual) para realizar el pago.",
+            "enum": [
+              "MANUAL",
+              "AUTOMATICO"
+            ],
+            "example": "MANUAL"
+          },
+          "comentario": {
+            "type": "string",
+            "description": "Anotación opcional que puede añadir el usuario que hace la aportación.",
+            "example": "Esta es la primera mitad de lo que debo. Cuando cobre mando la segunda parte.",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "estado": {
+            "type": "string",
+            "description": "Asignado por el servidor. Estado en el que se encuentra la aportación (PENDIENTE, MARCADA_PAGADA, CONFIRMADA o RECHAZADA).",
+            "enum": [
+              "PENDIENTE",
+              "MARCADA_PAGADA",
+              "CONFIRMADA",
+              "RECHAZADA"
+            ],
+            "example": "MARCADA_PAGADA",
+            "readOnly": true
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Asignado por el servidor. Fecha en la que se hace la aportación.",
+            "readOnly": true
+          },
+          "fechaMarcadoPagado": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Asignado por el servidor. Fecha en la que el usuario la marca como pagada.",
+            "readOnly": true
+          },
+          "fechaConfirmacion": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Asignado por el servidor. Fecha en la que el creador confirma la aportación. Si se rechaza o no se ha confirmado, tiene null.",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "importe",
+          "metodo"
+        ]
+      },
+      "JsonNode": {},
+      "OperacionPatch": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "description": "Operación",
+            "enum": [
+              "add",
+              "remove",
+              "replace"
+            ],
+            "example": "replace"
+          },
+          "path": {
+            "type": "string",
+            "description": "Campo a modificar, en formato JSON Pointer",
+            "example": "/nombre"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonNode",
+            "description": "Valor nuevo (no se usa con `remove`)",
+            "example": "Ana López"
+          }
+        }
+      },
+      "PageMetadata": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "number",
+          "size",
+          "totalElements",
+          "totalPages"
+        ]
+      },
+      "PagedModelUsuarioDTO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsuarioDTO"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        },
+        "required": [
+          "content",
+          "page"
+        ]
+      },
+      "PagedModelGrupoDTO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrupoDTO"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        },
+        "required": [
+          "content",
+          "page"
+        ]
+      },
+      "PagedModelAportacionDTO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AportacionDTO"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        },
+        "required": [
+          "content",
+          "page"
+        ]
+      },
+      "HistorialPrecioDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador del registro",
+            "example": 1
+          },
+          "precio": {
+            "type": "number",
+            "description": "Precio registrado",
+            "example": 79.99
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento del cambio de precio"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "jwt": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}
