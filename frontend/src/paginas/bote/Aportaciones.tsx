@@ -12,8 +12,8 @@ import { ESTADOS_APORTACION, leerComentario } from './aportacion'
 import { tipoError, useRefrescarBote } from './useBote'
 
 // Las aportaciones del bote. Quien aporta marca la suya como pagada (PENDIENTE → MARCADA_PAGADA); quien
-// organiza confirma o rechaza las marcadas (→ CONFIRMADA / RECHAZADA, finales). En escritorio, tablas;
-// en el móvil, una lista. Las dos están en el DOM y solo se ve una (display: none no se lee).
+// organiza confirma o rechaza las marcadas (→ CONFIRMADA / RECHAZADA, finales). Con sitio (34rem de columna,
+// container query), tablas; si no, una lista. Las dos están en el DOM y solo se ve una (display: none no se lee).
 
 type Props = {
   grupoId: number
@@ -28,7 +28,7 @@ type Props = {
 
 const EstadoAportacion = ({ estado = 'PENDIENTE' }: { estado?: AportacionDTOEstado }) => (
   <span
-    className={`inline-flex h-6 items-center rounded-full px-2.5 text-[0.8125rem] leading-none font-semibold whitespace-nowrap ${ESTADOS_APORTACION[estado].clase}`}
+    className={`inline-flex h-7 items-center rounded-full px-3 text-[0.875rem] leading-none font-semibold whitespace-nowrap ${ESTADOS_APORTACION[estado].clase}`}
   >
     {ESTADOS_APORTACION[estado].texto}
   </span>
@@ -72,7 +72,32 @@ const useCambiarEstado = (grupoId: number, anunciar: (t: string) => void) => {
       },
     )
   }
-  return { ejecutar, error, enCurso }
+  /** Confirmar todas (escritorio, muchas a la vez): una tras otra; al final, cuántas han salido. */
+  const [enLote, setEnLote] = useState(false)
+  const confirmarTodas = async (lista: AportacionDTO[], despues: () => void) => {
+    setError(null)
+    setEnLote(true)
+    let bien = 0
+    for (const a of lista) {
+      try {
+        await cambiar.mutateAsync({ id: grupoId, aportacionId: a.id!, data: [{ op: 'replace', path: '/estado', value: 'CONFIRMADA' }] })
+        bien++
+      } catch {
+        // Se cuenta abajo: las que fallan suelen ser las que alguien ya había cambiado.
+      }
+    }
+    setEnLote(false)
+    const fallidas = lista.length - bien
+    const texto =
+      `${bien === 1 ? '1 aportación confirmada' : `${bien} aportaciones confirmadas`}` +
+      (fallidas ? `; ${fallidas === 1 ? '1 no se ha podido confirmar' : `${fallidas} no se han podido confirmar`} (puede que ya hubieran cambiado).` : '.')
+    if (fallidas) setError(texto)
+    anunciar(texto)
+    despues()
+    refrescar()
+  }
+
+  return { ejecutar, error, enCurso, confirmarTodas, enLote }
 }
 
 /** Acciones de una fila: "Ya la he pagado" para la mía sin pagar; confirmar o rechazar para quien organiza. */
@@ -122,7 +147,7 @@ const Acciones = ({
       )
     }
     return (
-      <div className="flex flex-wrap gap-2 lg:flex-nowrap">
+      <div className="flex flex-wrap gap-2 @min-[34rem]:flex-nowrap">
         <Boton tamano="compacto" cargando={ocupada} textoCargando="Confirmando…" onClick={() => cambio.ejecutar(a, 'CONFIRMADA', 'Aportación confirmada: ya está en el tarro.')}>
           Confirmar
         </Boton>
@@ -158,10 +183,10 @@ const Tabla = ({
   /** Algo bajo una fila, a todo el ancho (la confirmación de rechazar, que no cabe en la celda). */
   debajo?: (a: AportacionDTO) => ReactNode
 }) => (
-  <table className="hidden w-full border-collapse text-left lg:table">
+  <table className="hidden w-full border-collapse text-left @min-[34rem]:table">
     <caption className="sr-only">{titulo}</caption>
     <thead>
-      <tr className="border-b border-linea text-[0.8125rem] text-tinta-suave">
+      <tr className="border-b border-linea text-[0.875rem] text-tinta-suave">
         <th scope="col" className="py-2 pr-4 font-semibold">Quién</th>
         <th scope="col" className="py-2 pr-4 text-right font-semibold">Importe</th>
         <th scope="col" className="py-2 pr-4 font-semibold">Cómo</th>
@@ -202,6 +227,7 @@ export const Aportaciones = (props: Props) => {
   const anunciar = (texto: string) => setAnuncio((a) => ({ texto, vez: a.vez + 1 }))
   const cambio = useCambiarEstado(grupoId, anunciar)
   const [rechazando, setRechazando] = useState<number | null>(null)
+  const [confirmandoTodas, setConfirmandoTodas] = useState(false)
 
   const porConfirmar = aportaciones.filter((a) => a.estado === 'MARCADA_PAGADA')
   const mias = aportaciones.filter((a) => a.usuarioId === usuarioId && a.estado === 'PENDIENTE')
@@ -223,7 +249,7 @@ export const Aportaciones = (props: Props) => {
   }
 
   const lista = (filas: AportacionDTO[], acciones: boolean) => (
-    <ul className="divide-y divide-linea lg:hidden">
+    <ul className="divide-y divide-linea @min-[34rem]:hidden">
       {filas.map((a) => {
         const { forma, nota } = leerComentario(a.comentario)
         return (
@@ -264,6 +290,27 @@ export const Aportaciones = (props: Props) => {
           ) : (
             <>
               <p className="mt-1.5 text-[0.9375rem] text-tinta-suave">Confírmalas cuando te llegue el dinero: entonces cuentan en el bote.</p>
+              {porConfirmar.length > 1 && (
+                <div className="mt-3">
+                  {confirmandoTodas ? (
+                    <Confirmacion
+                      pregunta={`¿Confirmar las ${porConfirmar.length}?`}
+                      textoSi="Sí, confirmar todas"
+                      textoCargando="Confirmando…"
+                      cargando={cambio.enLote}
+                      onSi={() => cambio.confirmarTodas(porConfirmar, () => setConfirmandoTodas(false))}
+                      onNo={() => setConfirmandoTodas(false)}
+                    >
+                      Hazlo si te ha llegado el dinero de todas: suman{' '}
+                      <span className="cifra font-semibold">{euros(porConfirmar.reduce((s, a) => s + a.importe, 0))}</span>.
+                    </Confirmacion>
+                  ) : (
+                    <Boton variante="secundario" tamano="compacto" onClick={() => setConfirmandoTodas(true)}>
+                      Confirmar todas ({porConfirmar.length})
+                    </Boton>
+                  )}
+                </div>
+              )}
               <div className="mt-3">
                 <Tabla
                   titulo="Aportaciones por confirmar"

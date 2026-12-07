@@ -1,10 +1,14 @@
 import type { AportacionDTO, GrupoDTO } from '../../api/generated/model'
 import { Tarro } from '../../componentes/Tarro'
 import { euros } from '../../formato'
-import { iniciales, porConfirmacion } from './aportacion'
+import { monedasParaNivel } from '../../componentes/monedas'
+import { iniciales, monedasPorPersona } from './aportacion'
 
-// El tarro del bote y su cifra. Dentro, una moneda por aportación confirmada, con la inicial de quien la
-// puso, en orden de confirmación; en la tapa, las que esperan (sin pagar o por confirmar).
+// El tarro del bote y su cifra. Se llena como la cifra: las monedas son proporcionales a lo recaudado sobre el
+// objetivo (igual que en la lista de botes), y cada una lleva la inicial de quien la puso, repartidas según lo que
+// ha puesto cada uno. En la tapa, una por aportación que espera (sin pagar o por confirmar).
+
+const RADIO = 30
 
 export const Resumen = ({
   bote,
@@ -17,16 +21,18 @@ export const Resumen = ({
 }) => {
   const total = bote.totalRecaudado ?? 0
   const falta = bote.importeObjetivo - total
-  const confirmadas = aportaciones.filter((a) => a.estado === 'CONFIRMADA').sort(porConfirmacion)
+  const monedas = monedasPorPersona(aportaciones, monedasParaNivel(total / bote.importeObjetivo, RADIO).length, (id) =>
+    iniciales(nombres.get(id)),
+  )
   const esperando = aportaciones.filter((a) => a.estado === 'PENDIENTE' || a.estado === 'MARCADA_PAGADA')
 
   return (
-    <section aria-labelledby="titulo-recaudado" className="flex flex-col items-center text-center lg:items-start lg:text-left">
+    <section aria-labelledby="titulo-recaudado" className="flex flex-col items-center text-center xl:items-start xl:text-left">
       <Tarro
         className="h-[clamp(13rem,34vh,22rem)] w-auto"
         fondo="papel"
-        radio={30}
-        confirmadas={confirmadas.map((a) => iniciales(nombres.get(a.usuarioId)))}
+        radio={RADIO}
+        confirmadas={monedas}
         pendientes={esperando.map((a) => iniciales(nombres.get(a.usuarioId)))}
       />
       <h2 id="titulo-recaudado" className="sr-only">

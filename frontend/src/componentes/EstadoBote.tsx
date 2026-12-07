@@ -11,7 +11,7 @@ const ESTADOS: Record<GrupoDTOEstado, { texto: string; clase: string }> = {
 
 export const EstadoBote = ({ estado = 'ABIERTO' }: { estado?: GrupoDTOEstado }) => (
   <span
-    className={`inline-flex h-6 items-center rounded-full px-2.5 text-[0.8125rem] leading-none font-semibold ${ESTADOS[estado].clase}`}
+    className={`inline-flex h-7 items-center rounded-full px-3 text-[0.875rem] leading-none font-semibold ${ESTADOS[estado].clase}`}
   >
     {ESTADOS[estado].texto}
   </span>

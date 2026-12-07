@@ -20,7 +20,7 @@ import { Regalo } from './regalo/Regalo'
 import { Resumen } from './Resumen'
 import { useBote } from './useBote'
 
-// /botes/:id, la pantalla principal. Escritorio en dos columnas (PRODUCT.md): a la izquierda el tarro, la
+// /botes/:id, la pantalla principal. Escritorio (desde 1280) en dos columnas (PRODUCT.md): a la izquierda el tarro, la
 // cifra, el código y el estado; a la derecha apuntar, confirmar, la lista de aportaciones y los miembros.
 // Móvil en una columna, en ese mismo orden, con un atajo a "Apuntar" bajo la cifra.
 
@@ -121,11 +121,11 @@ export const Bote = () => {
         </div>
       )}
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-12 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] xl:gap-16">
+      <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:gap-12 2xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] 2xl:gap-16">
         <div className="space-y-6">
           <Resumen bote={bote} aportaciones={listaAportaciones} nombres={nombres} />
           {abierto && (
-            <a href="#aportar" className={`${claseBoton('principal')} w-full lg:hidden`}>
+            <a href="#aportar" className={`${claseBoton('principal')} w-full xl:hidden`}>
               Apuntar mi aportación
             </a>
           )}
@@ -134,7 +134,7 @@ export const Bote = () => {
           {soyOrganizador && <GestionEstado bote={bote} sinResolver={listaAportaciones.filter(sinResolver).length} />}
         </div>
 
-        <div className="min-w-0 space-y-10">
+        <div className="@container min-w-0 space-y-10">
           {(aportaciones.isError || miembros.isError) && (
             <Aviso tipo="error">No hemos podido cargar todo el bote. {mensajeGeneral(aportaciones.error ?? miembros.error)}</Aviso>
           )}

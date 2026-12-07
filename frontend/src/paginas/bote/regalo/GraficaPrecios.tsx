@@ -8,7 +8,7 @@ import { euros, fechaCorta } from '../../../formato'
 // vertical y el precio de ese momento. Debajo, la misma información en tabla para quien no ve la gráfica.
 
 const ALTO = 168
-const M = { arriba: 14, abajo: 26, izq: 52, der: 64 }
+const M = { arriba: 14, abajo: 28, izq: 56, der: 70 }
 
 type Punto = { t: number; precio: number }
 
@@ -95,22 +95,22 @@ export const GraficaPrecios = ({ historial, umbral }: { historial: HistorialPrec
             {lineasEje.map((v) => (
               <g key={v}>
                 <line x1={M.izq} x2={w - M.der} y1={y(v)} y2={y(v)} className="stroke-linea" strokeWidth="1" />
-                <text x={M.izq - 8} y={y(v)} dy="0.32em" textAnchor="end" className="cifra fill-tinta-suave text-[12px]">
+                <text x={M.izq - 8} y={y(v)} dy="0.32em" textAnchor="end" className="cifra fill-tinta-suave text-[13px]">
                   {euros(v)}
                 </text>
               </g>
             ))}
-            <text x={M.izq} y={ALTO - 6} className="fill-tinta-suave text-[12px]">
+            <text x={M.izq} y={ALTO - 6} className="fill-tinta-suave text-[13px]">
               {fechaCorta(new Date(t0))}
             </text>
-            <text x={w - M.der} y={ALTO - 6} textAnchor="end" className="fill-tinta-suave text-[12px]">
+            <text x={w - M.der} y={ALTO - 6} textAnchor="end" className="fill-tinta-suave text-[13px]">
               hoy
             </text>
 
             {umbral !== undefined && (
               <g>
                 <line x1={M.izq} x2={w - M.der} y1={y(umbral)} y2={y(umbral)} className="stroke-tinta" strokeWidth="1" />
-                <text x={w - M.der + 6} y={y(umbral)} dy="0.32em" className="fill-tinta text-[12px] font-semibold">
+                <text x={w - M.der + 6} y={y(umbral)} dy="0.32em" className="fill-tinta text-[13px] font-semibold">
                   Tu alerta
                 </text>
               </g>
@@ -120,7 +120,7 @@ export const GraficaPrecios = ({ historial, umbral }: { historial: HistorialPrec
             {puntos.map((pt, i) => (
               <circle key={i} cx={x(pt.t)} cy={y(pt.precio)} r="4" className="fill-serie stroke-superficie" strokeWidth="2" />
             ))}
-            <text x={x(t1) + 6} y={y(ultimo.precio)} dy="0.32em" className="cifra fill-tinta text-[13px] font-bold">
+            <text x={x(t1) + 6} y={y(ultimo.precio)} dy="0.32em" className="cifra fill-tinta text-[14px] font-bold">
               {euros(ultimo.precio)}
             </text>
 
