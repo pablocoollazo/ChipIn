@@ -49,7 +49,7 @@ public record GrupoDTO(
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         Instant fechaCreacion,
 
-        @Schema(description = "Asignado por el servidor. Suma del total que se ha recaudado hasta el momento. Solo" +
+        @Schema(description = "Asignado por el servidor. Suma del total que se ha recaudado hasta el momento. Solo " +
                 "cuentan las confirmadas.")
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         BigDecimal totalRecaudado) {

@@ -3,12 +3,19 @@ package com.chipin.grupo;
 import com.chipin.auth.SinPermisoException;
 import com.chipin.auth.UsuarioActual;
 import com.chipin.usuario.UsuarioNoEncontradoException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,6 +24,7 @@ import java.util.List;
 @NullMarked
 @RestController
 @RequestMapping("usuarios/{id}/grupos")
+@Tag(name = "Grupos", description = "Grupos creados para la recaudación de un bote.")
 public class GrupoUsuarioController {
 
     private final GrupoService grupoService;
@@ -28,6 +36,37 @@ public class GrupoUsuarioController {
 
     // Endpoint para recuperar los grupos de un usuario, es decir, el usuario con {id} es miembro de ellos
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Listar mis grupos",
+            description = "Grupos de los que eres miembro, paginados. Solo puedes ver los tuyos. `sort` admite " +
+                    "varios campos; con `-` delante, el orden es descendente (por ejemplo, `-fechaCreacion`)."
+    )
+    @ApiResponses(
+            value = {
+                    @ApiResponse(responseCode = "200", description = "Página de grupos"),
+                    @ApiResponse(
+                            responseCode = "401",
+                            description = "Token ausente o inválido",
+                            content =
+                            @Content(
+                                    mediaType = "application/problem+json",
+                                    schema = @Schema(implementation = ProblemDetail.class))),
+                    @ApiResponse(
+                            responseCode = "403",
+                            description = "No es tu usuario",
+                            content =
+                            @Content(
+                                    mediaType = "application/problem+json",
+                                    schema = @Schema(implementation = ProblemDetail.class))),
+                    @ApiResponse(
+                            responseCode = "404",
+                            description = "Usuario no encontrado",
+                            content =
+                            @Content(
+                                    mediaType = "application/problem+json",
+                                    schema = @Schema(implementation = ProblemDetail.class)))
+            }
+    )
     public ResponseEntity<Page<GrupoDTO>> getGrupos(
             @PathVariable("id") Long usuarioId,
             @UsuarioActual Long usuarioActual,

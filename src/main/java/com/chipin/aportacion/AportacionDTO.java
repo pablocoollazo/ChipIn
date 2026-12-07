@@ -52,7 +52,7 @@ public record AportacionDTO(
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         Instant fechaMarcadoPagado,
 
-        @Schema(description = "Asignado por el servidor. Fecha en la que el creador confirma la aportación." +
+        @Schema(description = "Asignado por el servidor. Fecha en la que el creador confirma la aportación. " +
                 "Si se rechaza o no se ha confirmado, tiene null.")
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         Instant fechaConfirmacion) {
