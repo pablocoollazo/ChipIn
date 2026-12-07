@@ -33,6 +33,14 @@ Content-Type: application/json
 GET http://localhost:8080/usuarios?page=0&size=10&sort=-nombre
 Authorization: {{token}}
 
+### Listar usuarios ordenados por un campo interno (400)
+GET http://localhost:8080/usuarios?sort=passwordHash
+Authorization: {{token}}
+
+### Listar usuarios con más de 100 por página (400)
+GET http://localhost:8080/usuarios?size=101
+Authorization: {{token}}
+
 ### Obtener usuario por id (200)
 GET http://localhost:8080/usuarios/1
 Authorization: {{token}}

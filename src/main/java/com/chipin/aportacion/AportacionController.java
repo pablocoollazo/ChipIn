@@ -4,6 +4,8 @@ import com.chipin.auth.SinPermisoException;
 import com.chipin.auth.UsuarioActual;
 import com.chipin.grupo.GrupoNoAbiertoException;
 import com.chipin.grupo.GrupoNoEncontradoException;
+import com.chipin.paginacion.OrdenacionNoValidaException;
+import com.chipin.paginacion.Paginacion;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
 import com.chipin.usuario.UsuarioNoEncontradoException;
@@ -16,13 +18,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -30,12 +33,17 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.MvcUriComponentsBuilder;
 
 import java.util.List;
+import java.util.Set;
 
 @NullMarked
 @RestController
 @RequestMapping("grupos/{id}/aportaciones")
 @Tag(name = "Aportaciones", description = "Aportaciones de los miembros al bote de un grupo.")
 public class AportacionController {
+    // Campos por los que se puede ordenar el listado (nombres de la clase/entidad Aportacion)
+    private static final Set<String> CAMPOS_ORDENABLES = Set.of("id", "importe", "metodo", "estado",
+            "fechaCreacion", "fechaMarcadoPagado", "fechaConfirmacion");
+
     private final AportacionService aportacionService;
 
     @Autowired
@@ -145,6 +153,13 @@ public class AportacionController {
             value = {
                     @ApiResponse(responseCode = "200", description = "Página de aportaciones"),
                     @ApiResponse(
+                            responseCode = "400",
+                            description = "page, size o sort no válidos",
+                            content =
+                            @Content(
+                                    mediaType = "application/problem+json",
+                                    schema = @Schema(implementation = ProblemDetail.class))),
+                    @ApiResponse(
                             responseCode = "401",
                             description = "Token ausente o inválido",
                             content =
@@ -170,18 +185,15 @@ public class AportacionController {
     public ResponseEntity<Page<AportacionDTO>> getAportaciones(
             @PathVariable("id") Long grupoId,
             @UsuarioActual Long usuarioActual,
-            @RequestParam(value = "page", required = false, defaultValue = "0") int page,
-            @RequestParam(value = "size", required = false, defaultValue = "10") int size,
+            @RequestParam(value = "page", required = false, defaultValue = "0") @Min(0) int page,
+            @RequestParam(value = "size", required = false, defaultValue = "10")
+            @Min(1) @Max(Paginacion.TAMANO_MAXIMO) int size,
+            @Parameter(description = "Campos: id, importe, metodo, estado, fechaCreacion, fechaMarcadoPagado y " +
+                    "fechaConfirmacion. Con `-` delante, descendente.")
             @RequestParam(value = "sort", required = false, defaultValue = "-fechaCreacion") List<String> sort)
-            throws GrupoNoEncontradoException, SinPermisoException {
-
-        // Mismo sort que en GrupoUsuarioController: "-campo" es descendente y "campo", ascendente
-        return ResponseEntity.ok(aportacionService.getAportaciones(
-                grupoId,
-                usuarioActual,
-                PageRequest.of(page, size, Sort.by(sort.stream()
-                        .map(key -> key.startsWith("-") ? Sort.Order.desc(key.substring(1)) : Sort.Order.asc(key))
-                        .toList()))));
+            throws GrupoNoEncontradoException, SinPermisoException, OrdenacionNoValidaException {
+        return ResponseEntity.ok(aportacionService.getAportaciones(grupoId, usuarioActual,
+                PageRequest.of(page, size, Paginacion.ordenar(sort, CAMPOS_ORDENABLES))));
     }
 
     // Get de una aportación concreta

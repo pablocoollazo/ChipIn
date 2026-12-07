@@ -54,6 +54,14 @@ Authorization: {{tokenJane}}
 GET http://localhost:8080/grupos/1/aportaciones?page=0&size=2&sort=importe
 Authorization: {{tokenJane}}
 
+### Ordenar por un campo no permitido (400)
+GET http://localhost:8080/grupos/1/aportaciones?sort=claveIdempotencia
+Authorization: {{tokenJane}}
+
+### Tamaño de página 0 (400)
+GET http://localhost:8080/grupos/1/aportaciones?size=0
+Authorization: {{tokenJane}}
+
 ### Ver una aportación concreta (200)
 GET http://localhost:8080/grupos/1/aportaciones/1
 Authorization: {{tokenJane}}
