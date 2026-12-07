@@ -114,6 +114,14 @@ Authorization: {{token}}
 GET http://localhost:8080/usuarios/1/grupos?page=0&size=1&sort=-nombre
 Authorization: {{token}}
 
+### Mis grupos ordenados por un campo que no existe (400)
+GET http://localhost:8080/usuarios/1/grupos?sort=noexiste
+Authorization: {{token}}
+
+### Mis grupos con página negativa (400)
+GET http://localhost:8080/usuarios/1/grupos?page=-1
+Authorization: {{token}}
+
 ### Mis grupos como Alice (200, solo el recién creado)
 GET http://localhost:8080/usuarios/3/grupos
 Authorization: {{tokenAlice}}

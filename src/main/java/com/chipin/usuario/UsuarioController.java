@@ -2,9 +2,12 @@ package com.chipin.usuario;
 
 import com.chipin.auth.SinPermisoException;
 import com.chipin.auth.UsuarioActual;
+import com.chipin.paginacion.OrdenacionNoValidaException;
+import com.chipin.paginacion.Paginacion;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,11 +16,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.MvcUriComponentsBuilder;
 
 import java.util.List;
+import java.util.Set;
 
 @NullMarked
 @Tag(name = "Usuarios", description = "Registro y gestión de usuarios")
@@ -32,6 +37,9 @@ import java.util.List;
 @RequestMapping("usuarios")
 public class UsuarioController {
     private final UsuarioService usuarioService;
+
+    // Campos por los que se puede ordenar el listado
+    private static final Set<String> CAMPOS_ORDENABLES = Set.of("id", "nombre", "email", "fechaRegistro");
 
     @Autowired
     public UsuarioController(UsuarioService usuarioService) {
@@ -47,6 +55,13 @@ public class UsuarioController {
             value = {
                 @ApiResponse(responseCode = "200", description = "Página de usuarios"),
                 @ApiResponse(
+                        responseCode = "400",
+                        description = "page, size o sort no válidos",
+                        content =
+                                @Content(
+                                        mediaType = "application/problem+json",
+                                        schema = @Schema(implementation = ProblemDetail.class))),
+                @ApiResponse(
                         responseCode = "401",
                         description = "Token ausente o inválido",
                         content =
@@ -55,15 +70,14 @@ public class UsuarioController {
                                         schema = @Schema(implementation = ProblemDetail.class)))
             })
     public ResponseEntity<Page<UsuarioDTO>> get(
-            @RequestParam(value = "page", required = false, defaultValue = "0") int page,
-            @RequestParam(value = "size", required = false, defaultValue = "10") int size,
-            @RequestParam(value = "sort", required = false, defaultValue = "") List<String> sort) {
-        return ResponseEntity.ok(usuarioService.get(PageRequest.of(
-                page,
-                size,
-                Sort.by(sort.stream()
-                        .map(key -> key.startsWith("-") ? Sort.Order.desc(key.substring(1)) : Sort.Order.asc(key))
-                        .toList()))));
+            @RequestParam(value = "page", required = false, defaultValue = "0") @Min(0) int page,
+            @RequestParam(value = "size", required = false, defaultValue = "10")
+                    @Min(1) @Max(Paginacion.TAMANO_MAXIMO) int size,
+            @Parameter(description = "Campos: id, nombre, email y fechaRegistro. Con `-` delante, descendente.")
+                    @RequestParam(value = "sort", required = false, defaultValue = "") List<String> sort)
+            throws OrdenacionNoValidaException {
+        return ResponseEntity.ok(usuarioService.get(
+                PageRequest.of(page, size, Paginacion.ordenar(sort, CAMPOS_ORDENABLES))));
     }
 
     @GetMapping(path = "{id}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -234,7 +248,8 @@ public class UsuarioController {
     @DeleteMapping(path = "{id}")
     @Operation(
             summary = "Borrar un usuario",
-            description = "Solo tu propio usuario, y solo si no pertenece a ningún grupo.")
+            description = "Solo tu propio usuario. No se puede borrar si ha creado algún grupo o tiene "
+                    + "aportaciones; si solo es miembro de grupos, sale de ellos.")
     @ApiResponses(
             value = {
                 @ApiResponse(responseCode = "204", description = "Usuario borrado"),
@@ -261,7 +276,7 @@ public class UsuarioController {
                                         schema = @Schema(implementation = ProblemDetail.class))),
                 @ApiResponse(
                         responseCode = "409",
-                        description = "El usuario pertenece a grupos",
+                        description = "Has creado algún grupo o tienes aportaciones",
                         content =
                                 @Content(
                                         mediaType = "application/problem+json",

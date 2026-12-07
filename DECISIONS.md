@@ -220,6 +220,7 @@ Fase 4 (Pablo Collazo, rama `feature/scheduler-precios`). Actualiza solo el prec
 - Verbos HTTP con semántica correcta: `GET` seguro/idempotente; `POST` crea (no idempotente, con idempotency key para operaciones sensibles como aportaciones); `PUT` reemplazo completo; `PATCH` con formato JSON Patch para cambios parciales; `DELETE` idempotente.
 - Códigos de estado específicos: `201` + header `Location` al crear; `204` tras `DELETE`; `404` solo si el recurso no existe (una búsqueda sin resultados es `200` + `[]`, nunca `404`); `401` (no autenticado) vs `403` (sin permiso) diferenciados.
 - Errores en formato **RFC 7807** ("Problem Details") en el `GlobalExceptionHandler`.
+- **Listados paginados** (`/usuarios`, `/usuarios/{id}/grupos`, `/grupos/{id}/aportaciones`): `page` ≥ 0 y `size` entre 1 y 100. `sort` solo admite los campos que permite cada controller (`-` delante, descendente); cualquier otro → `400` (`OrdenacionNoValidaException`). Sin esa lista, un campo desconocido daba `500` y se podía ordenar por campos internos como `passwordHash`. Estas comprobaciones van antes que las de permisos: si la petición está mal formada, `400`.
 
 ## Flujo de trabajo en equipo
 

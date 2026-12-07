@@ -2,6 +2,7 @@ package com.chipin.config;
 
 import com.chipin.auth.NoAutenticadoException;
 import com.chipin.auth.SinPermisoException;
+import com.chipin.paginacion.OrdenacionNoValidaException;
 import com.chipin.patch.PatchInvalidoException;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.http.HttpStatus;
@@ -51,6 +52,19 @@ public class ErrorController extends ResponseEntityExceptionHandler {
         problemDetail.setDetail(ex.getMessage());
         problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
                 .pathSegment("error", "patch-invalido")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
+
+    @ExceptionHandler(OrdenacionNoValidaException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handle(OrdenacionNoValidaException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        problemDetail.setTitle("Ordenación no válida");
+        problemDetail.setDetail(ex.getMessage());
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "ordenacion-no-valida")
                 .build()
                 .toUri());
         return ErrorResponse.builder(ex, problemDetail).build();
