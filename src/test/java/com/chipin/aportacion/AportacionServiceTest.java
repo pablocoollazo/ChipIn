@@ -82,7 +82,7 @@ class AportacionServiceTest {
     // Un grupo nuevo de John con Jane como miembro
     private GrupoDTO otroGrupo() throws Exception {
         GrupoDTO otro = grupoService.create(new GrupoDTO(null, "Otro grupo", null, new BigDecimal("50.00"), null,
-                null, null, LocalDate.now().plusMonths(1), null, null), JOHN);
+                null, null, LocalDate.now().plusMonths(1), null, null, null, null), JOHN);
         grupoService.join(otro.codigoInvitacion(), JANE);
         return otro;
     }

@@ -106,7 +106,9 @@ public class RegaloController {
     @Operation(
             summary = "Crear o reemplazar el regalo",
             description = "Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados"
-                    + " quedan vacíos y `moneda` vuelve a `EUR`. Solo el creador del grupo.")
+                    + " quedan vacíos y `moneda` vuelve a `EUR`. Excepción, `precioActual`: si no se envía y el enlace"
+                    + " es nuevo, se consulta en la tienda (y también el nombre y la imagen, si no se envían); si el"
+                    + " enlace es el mismo, se conserva el precio. Solo el creador del grupo.")
     @ApiResponses(
             value = {
                 @ApiResponse(responseCode = "200", description = "Regalo reemplazado"),

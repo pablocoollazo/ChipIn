@@ -1,6 +1,6 @@
 # Decisiones de proyecto — Chip In
 
-Documento vivo con las decisiones definitivas de diseño y arquitectura, para que quede constancia de por qué está hecho así (útil también para la memoria de la asignatura).
+Documento vivo con las decisiones definitivas de diseño y arquitectura, para que quede constancia de por qué está hecho así.
 
 ## Contexto
 
@@ -29,7 +29,10 @@ Proyecto de una asignatura de 4,5 créditos, hecho en pareja. No es un TFG: alca
   - Cada uno anota sus propios controllers. Las anotaciones se pueden generar con IA, pero se revisan: deben quedar documentados los DTOs y todos los códigos de respuesta (`403`, `409`…), porque el frontend se construye a partir de esta especificación.
 - **Frontend con ayuda de IA**: el foco de la asignatura es el backend REST, así que el frontend React se desarrolla apoyándose en herramientas de IA para no quitar tiempo al backend. Se declara aquí por transparencia.
   - Herramienta: Claude Code, trabajando sobre la especificación OpenAPI y no sobre suposiciones. La salida de `GET /v3/api-docs` se guarda en `docs/openapi.json` y se regenera cuando cambia la API.
-  - El cliente HTTP y los tipos se generan desde `openapi.json` (`openapi-typescript` u `orval`), no se escriben a mano: si una llamada no coincide con la API, falla al compilar.
+  - El cliente HTTP y los tipos se generan con `orval` desde `openapi.json` (hooks de TanStack Query, `npm run api`), no se escriben a mano: si una llamada no coincide con la API, falla al compilar.
+  - **Lo generado se commitea** (`frontend/src/api/generated/`), junto con el `openapi.json` del que sale, para que el repo compile sin ejecutar orval y el cambio de la API se vea en el diff.
+  - **Mutator propio** (`frontend/src/api/cliente.ts`), único sitio con `fetch`. Añade `Authorization: Bearer`, guarda los tokens que llegan en las cabeceras del `204` de login y refresh, y ante un `401` renueva una sola vez con `POST /refresh-tokens` y repite la petición; si no puede, cierra la sesión. Las renovaciones simultáneas se agrupan en una, porque rotar dos veces el mismo refresh token se tomaría por un robo. Qué operación usa qué variante sale de la especificación: las de `security: []` van sin token, y las que piden `Idempotency-Key` la generan si el llamante no la da.
+  - **Cabeceras de respuesta de springdoc**: salen con `style` y sin `schema`, y orval rechaza la especificación. Se corrige al generar (transformer en `orval.config.ts`) en vez de desactivar la validación; el arreglo definitivo es declarar `schema = @Schema(type = "string")` en los `@Header` del backend.
   - React + Vite en `frontend/`, en el mismo repo. En desarrollo se usa el proxy de Vite hacia `localhost:8080`, así que CORS solo hace falta para desplegar.
 
 ## Autenticación (Spring Security + JWT)
@@ -71,7 +74,7 @@ Añadida en la rama `feature/auth`, cuando la asignatura llegó a seguridad. Has
   - **Borrado de usuario**: `UsuarioService` borra antes sus refresh tokens (`deleteByUsuarioId`), igual que con las alertas de precio, para que no falle la foreign key.
   - Las filas caducadas o revocadas no se borran. Si da tiempo, se limpian en la fase 4, aprovechando el scheduler de precios.
   - Descartados: devolver el refresh token en el body (cambiaría el `204` del login, y el frontend tendría dos formas de recibir tokens) y meterlo en una cookie `HttpOnly` (protege mejor contra XSS, pero obliga a configurar CSRF y `SameSite`, que la API no necesita al no tener estado).
-- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 6). Configurarlo en `SeguridadConfig` y exponer las cabeceras `Authorization` y `Refresh-Token` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea los tokens de las respuestas `204`. En desarrollo no hace falta gracias al proxy de Vite.
+- **Pendiente para el frontend: CORS** (Pablo Collazo, fase 5). Configurarlo en `SeguridadConfig` y exponer las cabeceras `Authorization` y `Refresh-Token` (`Access-Control-Expose-Headers`). Sin eso, el navegador no deja que React lea los tokens de las respuestas `204`. En desarrollo no hace falta gracias al proxy de Vite.
 
 ## Convención de nombres
 
@@ -120,10 +123,12 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - `ABIERTO` acepta miembros y aportaciones nuevos; `CERRADO` no acepta ninguno de los dos (unirse o aportar → `409`), pero las aportaciones que había se pueden seguir marcando, confirmando o rechazando. `COMPLETADO` es el cierre definitivo: ya no cambia nada.
   - Para pasar a `COMPLETADO` no puede quedar ninguna aportación `PENDIENTE` ni `MARCADA_PAGADA` (`EstadoAportacion.SIN_RESOLVER`) → si no, `409`. Si se permitiera, quedarían sin resolver para siempre.
   - Se eliminó `CANCELADO`, que estaba en el modelo inicial.
-- **`PATCH /grupos/{id}`** (JSON Patch): solo el creador (`403` si no). Admite `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`; cualquier otra ruta → `400`. Orden de comprobación `404` → `403` → `400` → `409` (transición) → `409` (aportaciones sin resolver).
+- **`PATCH /grupos/{id}`** (JSON Patch): solo el creador (`403` si no). Admite `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite`, `/personasPrevistas` y `/estado`; cualquier otra ruta → `400`. Orden de comprobación `404` → `403` → `400` → `409` (transición) → `409` (aportaciones sin resolver).
   - `estado` es de solo lectura en `GrupoDTO` (no se manda al crear), así que se lee aparte del documento parcheado; `null` o un valor que no existe → `400`.
   - `fechaLimite` (`@FutureOrPresent`) solo se valida si el patch la cambia: una fecha que ya pasó no debe impedir cambiar, por ejemplo, el nombre.
-- **Cuota asignada**: `PATCH /grupos/{id}/miembros/{usuarioId}` (JSON Patch), solo el creador. Solo admite `/cuotaAsignada`: con `replace` debe ser positiva, y con `remove` se quita (queda `null`). Orden `404` (grupo) → `403` (no miembro) → `404` (miembro) → `403` (no creador) → `400`.
+- **Objetivo opcional**: `importe_objetivo` ya no es obligatorio. Si no se pone, la meta del grupo es el precio actual de su regalo, que sigue al precio cuando cambia; `GrupoDTO.objetivo` (solo lectura) da la meta que vale en cada momento, o `null` si no hay ni importe ni precio. Así, para un regalo, nadie tiene que inventarse una cantidad que luego no cuadra. El NOT NULL de la columna lo quita `sql/esquema.sql`, porque `ddl-auto=update` no quita restricciones. En "mis grupos" el precio de los regalos se saca en una sola consulta (`RegaloRepository.preciosPorGrupo`), como los totales.
+- **Personas previstas** (`personas_previstas`, opcional, entero de 1 a 1000): cuántos espera el creador que pongan dinero. La parte orientativa de cada uno es `objetivo / personas_previstas`, que el frontend calcula (redondeando al céntimo hacia arriba, para que entre todos se llegue) y propone al apuntar una aportación. No limita quién se une ni obliga a aportar justo eso. Se pone al crear el grupo o con `PATCH`.
+- **Cuota asignada**: `PATCH /grupos/{id}/miembros/{usuarioId}` (JSON Patch), solo el creador. Solo admite `/cuotaAsignada`: con `replace` debe ser positiva, y con `remove` se quita (queda `null`). Si un miembro tiene cuota, sustituye para él a la parte de `personas_previstas`. Orden `404` (grupo) → `403` (no miembro) → `404` (miembro) → `403` (no creador) → `400`.
 - **Total recaudado**: campo `totalRecaudado` en `GrupoDTO`, calculado con una consulta `SUM` sobre las aportaciones `CONFIRMADA` (`AportacionRepository.sumarConfirmadas`). No se guarda como columna ni tiene endpoint propio: el frontend siempre lo muestra junto al grupo.
   - En mis grupos se calculan los totales de toda la página en una sola consulta agrupada (`sumarConfirmadasPorGrupo`), en vez de una por grupo (problema N+1). Los grupos sin aportaciones confirmadas no salen en esa consulta: su total es `0`.
 
@@ -182,13 +187,14 @@ Fase 4 (Pablo Collazo, rama `feature/scheduler-precios`). Actualiza solo el prec
 - **Piezas**:
   - `ActualizadorPrecios`: el `@Scheduled`. Es un punto de entrada, como un controller pero disparado por el reloj, así que solo usa servicios (`RegaloService` y `ProveedorPrecios`), nunca repositorios.
   - `RegaloService.actualizarPrecio(regaloId, precio)`: `@Transactional`, **una transacción por regalo**. Si uno falla (red, error de la API, URL rara), `ActualizadorPrecios` lo registra con `warn` y sigue con el resto sin deshacer lo ya guardado. Por eso el bucle está fuera del servicio: `@Transactional` no se aplica a las llamadas dentro de la misma clase.
-  - `ProveedorPrecios`: interfaz con `Optional<BigDecimal> consultarPrecio(Regalo)`. Vacío significa "no hay precio que consultar" (URL no soportada, sin oferta) y el regalo se salta; un fallo de la consulta es una excepción, para que el log diga el motivo real. El scheduler nunca llama a `actualizarPrecio` con `null`, así que un fallo de la API nunca borra un precio.
+  - `ProveedorPrecios`: interfaz con `Optional<FichaProducto> consultar(Regalo)`; la ficha trae nombre, imagen y precio, y cualquiera puede ser `null`. Vacío, o sin precio, significa "no hay precio que consultar" (URL no soportada, sin oferta) y el regalo se salta; un fallo de la consulta es una excepción, para que el log diga el motivo real. El scheduler nunca llama a `actualizarPrecio` con `null`, así que un fallo de la API nunca borra un precio.
+- **Precio inicial al enlazar el regalo**: si `PUT /grupos/{id}/regalo` no trae `precioActual` y el enlace es nuevo (regalo creado o URL distinta), `RegaloService.guardar` pregunta a la tienda en ese momento: el precio inicial, y también el nombre y la imagen si no se enviaron. Si es el mismo enlace, conserva el precio que tenía (cambiar solo el nombre no borra el precio). Un precio en el body manda siempre. Si la tienda falla, el regalo se guarda sin precio y el actualizador lo reintenta cada mañana. El frontend ya no pide el precio: lo pone la tienda.
 - **Proveedores** (se elige con `chipin.precios.proveedor` y `@ConditionalOnProperty`):
-  - `simulado` (por defecto): no consulta nada; varía el precio actual ±5 % y, una de cada cinco veces, lo baja un 20–30 % para que salten alertas en la demo. Sirve también de respaldo si la API falla.
-  - `kwery`: precio real de Amazon con la API de [kwery](https://docs.kwery.co/sources/amazon) (el profesor permitió usar una API externa). `POST https://api.kwery.co/job` con `{"source":"amazon","country":"es","key":"asin","values":[asin],"wait":true}` y `Authorization: Bearer <key>`; el precio es `results[0].content.buybox.price` (el del vendedor principal, en nuevo; no `price_min`, que puede ser de segunda mano). El ASIN se saca de la URL (`/dp/` o `/gp/product/` + 10 caracteres). Kwery devuelve sus errores de validación con HTTP 200 y `"error": true`, así que se comprueban a mano; si la moneda no coincide con la del regalo, se salta.
+  - `simulado` (por defecto): no consulta nada. Al enlazar da un precio inicial entre 20 y 150 € (siempre el mismo para la misma URL) y no da nombre; después varía el precio actual ±5 % y, una de cada cinco veces, lo baja un 20–30 % para que salten alertas en la demo. Sirve también de respaldo si la API falla.
+  - `kwery`: precio real de Amazon con la API de [kwery](https://docs.kwery.co/sources/amazon) (el profesor permitió usar una API externa). `POST https://api.kwery.co/job` con `{"source":"amazon","country":"es","key":"asin","values":[asin],"wait":true}` y `Authorization: Bearer <key>`; el precio es `results[0].content.buybox.price` (el del vendedor principal, en nuevo; no `price_min`, que puede ser de segunda mano); el nombre, `content.name`, y la imagen, `content.image_url`. El ASIN se saca de la URL (`/dp/` o `/gp/product/` + 10 caracteres). Kwery devuelve sus errores de validación con HTTP 200 y `"error": true`, así que se comprueban a mano; si la moneda no coincide con la del regalo, se salta el precio (el nombre y la imagen sí valen).
 - **API key fuera del repo**: `chipin.precios.kwery.api-key=${KWERY_API_KEY:}`. Se lee de la variable de entorno o de un fichero `.env` local (`spring.config.import=optional:file:.env[.properties]`), que está en `.gitignore`. Sin key, la app no arranca en modo `kwery`; en modo `simulado` no hace falta.
 - **Limitaciones conocidas**:
-  - Solo Amazon España (`chipin.precios.kwery.pais=es`). Kwery tiene más fuentes (eBay, AliExpress…), pero cada una identifica el producto de forma distinta, y las de comparadores (Google Shopping, Klarna) darían el precio más bajo de muchas tiendas, no el del enlace. Los regalos de otras tiendas conservan el precio que pone el organizador. Añadir una fuente solo toca `ProveedorPreciosKwery`.
+  - Solo Amazon España (`chipin.precios.kwery.pais=es`). Kwery tiene más fuentes (eBay, AliExpress…), pero cada una identifica el producto de forma distinta, y las de comparadores (Google Shopping, Klarna) darían el precio más bajo de muchas tiendas, no el del enlace. Los regalos de otras tiendas se quedan sin precio con `kwery` (por API se puede seguir mandando a mano); el frontend saca el nombre del propio enlace. Añadir una fuente solo toca `ProveedorPreciosKwery`.
   - Los tests no prueban el proveedor de kwery (dependería de la red y gastaría créditos); se probó a mano con un producto real. Sí están probados `actualizarPrecio` y el disparo de alertas.
 
 ### Modificación y borrado de usuarios
@@ -264,8 +270,7 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 2. Tras `feature/aportacion` | `totalRecaudado` en `GrupoDTO` (dentro de su rama) | `409` al borrar un usuario con aportaciones; refresh token y logout |
 | 3. Tests y Swagger | Grupo y aportación; Swagger de sus controllers | Usuario, regalo y autenticación (`POST /tokens` correcto/incorrecto; 401 sin token / token inválido / usuario borrado; 200 con token válido); Swagger de sus controllers |
 | 4. Ampliación | Opcional, si da tiempo: Stripe Checkout test, webhooks, `EventoPago` | Scheduler de precios y alertas |
-| 5. Memoria | Grupo, aportación y pagos | Arquitectura, decisiones, usuario y regalo |
-| 6. Frontend | Entre los dos | Entre los dos; CORS |
+| 5. Frontend | Entre los dos | Entre los dos; CORS |
 
 ## Roadmap
 
@@ -276,5 +281,4 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | ✅ Hecho: `feature/regalo` (con `RegaloServiceTest` y `AlertaPrecioServiceTest`) y `feature/aportacion` (con `AportacionServiceTest`, ver [Reglas de aportaciones](#reglas-de-aportaciones)); refresh token y logout (#16) |
 | 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | ✅ Hecho: Swagger (#17, #18, #21) y tests de autenticación de extremo a extremo con MockMvc (`AutenticacionIntegracionTest`: login, 401 sin token / token inválido, caducado, de otra clave o de usuario borrado, 403 frente a 401, refresh y logout) |
 | 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔄 Scheduler hecho (`feature/scheduler-precios`, ver [Scheduler de precios](#scheduler-de-precios)); Stripe opcional, pendiente |
-| 5. Documentación de cierre | Memoria de la asignatura | 🔲 Pendiente |
-| 6. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |
+| 5. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |

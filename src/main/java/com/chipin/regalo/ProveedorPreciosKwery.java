@@ -42,7 +42,7 @@ public class ProveedorPreciosKwery implements ProveedorPrecios {
     }
 
     @Override
-    public Optional<BigDecimal> consultarPrecio(Regalo regalo) {
+    public Optional<FichaProducto> consultar(Regalo regalo) {
         Optional<String> asin = extraerAsin(regalo.getUrl());
         if (asin.isEmpty()) {
             log.info("Regalo {}: la URL no es un producto de Amazon, se salta", regalo.getId());
@@ -77,27 +77,27 @@ public class ProveedorPreciosKwery implements ProveedorPrecios {
         }
 
         ContenidoKwery contenido = resultado.content();
-        BuyboxKwery buybox = contenido == null ? null : contenido.buybox();
-        BigDecimal precio = buybox == null ? null : buybox.price();
-        if (contenido == null || precio == null) {
-            log.info(
-                    "Regalo {}: {} sin oferta disponible en Amazon ({}), se salta",
-                    regalo.getId(),
-                    asin.get(),
+        if (contenido == null) {
+            log.info("Regalo {}: kwery no devolvió datos de {} ({}), se salta", regalo.getId(), asin.get(),
                     resultado.reason());
             return Optional.empty();
         }
 
-        if (!regalo.getMoneda().equals(contenido.currency())) {
+        // El nombre y la imagen valen aunque no haya precio; el precio solo si hay oferta y en la moneda del regalo
+        BuyboxKwery buybox = contenido.buybox();
+        BigDecimal precio = buybox == null ? null : buybox.price();
+        if (precio == null) {
+            log.info("Regalo {}: {} sin oferta disponible en Amazon", regalo.getId(), asin.get());
+        } else if (!regalo.getMoneda().equals(contenido.currency())) {
             log.warn(
-                    "Regalo {}: kwery devuelve el precio en {} pero el regalo está en {}, se salta",
+                    "Regalo {}: kwery devuelve el precio en {} pero el regalo está en {}, se salta el precio",
                     regalo.getId(),
                     contenido.currency(),
                     regalo.getMoneda());
-            return Optional.empty();
+            precio = null;
         }
 
-        return Optional.of(precio);
+        return Optional.of(new FichaProducto(contenido.name(), contenido.imageUrl(), precio));
     }
 
     private static Optional<String> extraerAsin(String url) {
@@ -117,7 +117,10 @@ public class ProveedorPreciosKwery implements ProveedorPrecios {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ContenidoKwery(
-            @Nullable String currency, @Nullable BuyboxKwery buybox) {}
+            @Nullable String name,
+            @JsonProperty("image_url") @Nullable String imageUrl,
+            @Nullable String currency,
+            @Nullable BuyboxKwery buybox) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ResultadoKwery(

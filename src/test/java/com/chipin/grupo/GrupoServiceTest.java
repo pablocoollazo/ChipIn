@@ -20,6 +20,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.DecimalNode;
+import tools.jackson.databind.node.IntNode;
 import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.StringNode;
 
@@ -67,7 +68,7 @@ class GrupoServiceTest {
 
     private static GrupoDTO datos(String nombre) {
         return new GrupoDTO(null, nombre, "Entre todos", new BigDecimal("50.00"), null, null, null,
-                LocalDate.now().plusMonths(1), null, null);
+                LocalDate.now().plusMonths(1), null, null, null, null);
     }
 
     private static OperacionPatch replace(String path, JsonNode valor) {
@@ -503,6 +504,52 @@ class GrupoServiceTest {
     }
 
     @Test
+    void patchGrupoPoneYQuitaLasPersonasPrevistas() throws Exception {
+        GrupoDTO puesto = grupoService.patchGrupo(GRUPO, List.of(replace("/personasPrevistas", IntNode.valueOf(6))), JOHN);
+        assertEquals(6, puesto.personasPrevistas());
+        assertEquals(6, grupo().getPersonasPrevistas());
+
+        GrupoDTO quitado = grupoService.patchGrupo(GRUPO, List.of(remove("/personasPrevistas")), JOHN);
+        assertNull(quitado.personasPrevistas());
+    }
+
+    @Test
+    void patchGrupoConPersonasPrevistasNoPositivasLanza400() {
+        for (int personas : List.of(0, -3)) {
+            assertThrows(
+                    PatchInvalidoException.class,
+                    () -> grupoService.patchGrupo(
+                            GRUPO, List.of(replace("/personasPrevistas", IntNode.valueOf(personas))), JOHN),
+                    String.valueOf(personas));
+        }
+    }
+
+    @Test
+    void sinImporteObjetivoElObjetivoEsElPrecioDelRegalo() throws Exception {
+        // El grupo 1 tiene un regalo a 89.99 € (datos de src/main/resources/sql)
+        GrupoDTO resultado = grupoService.patchGrupo(GRUPO, List.of(remove("/importeObjetivo")), JOHN);
+
+        assertNull(resultado.importeObjetivo());
+        assertImporte("89.99", resultado.objetivo());
+        assertImporte("89.99", grupoService.get(GRUPO, JOHN).objetivo());
+    }
+
+    @Test
+    void conImporteObjetivoElObjetivoEsEseImporte() throws Exception {
+        assertImporte("120.00", grupoService.get(GRUPO, JOHN).objetivo());
+    }
+
+    @Test
+    void crearSinImporteNiRegaloDejaElObjetivoVacio() throws Exception {
+        GrupoDTO sinImporte = new GrupoDTO(null, "Sin meta", null, null, null, null, null, null, null, null, null, null);
+
+        GrupoDTO creado = grupoService.create(sinImporte, JOHN);
+
+        assertNull(creado.importeObjetivo());
+        assertNull(creado.objetivo());
+    }
+
+    @Test
     void patchGrupoDeTotalRecaudadoLanza400() {
         // Es calculado: no se puede escribir
         assertThrows(
@@ -557,7 +604,6 @@ class GrupoServiceTest {
         List<List<OperacionPatch>> patches = List.of(
                 List.of(remove("/nombre")),
                 List.of(replace("/nombre", texto(" "))),
-                List.of(remove("/importeObjetivo")),
                 List.of(replace("/importeObjetivo", importe("-10"))),
                 List.of(replace("/importeObjetivo", texto("mucho"))));
         for (List<OperacionPatch> patch : patches) {

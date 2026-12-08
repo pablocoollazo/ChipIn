@@ -22,6 +22,10 @@ import tools.jackson.databind.JsonNode;
 import com.chipin.aportacion.AportacionRepository;
 import com.chipin.aportacion.EstadoAportacion;
 import com.chipin.aportacion.TotalRecaudado;
+import com.chipin.regalo.PrecioRegalo;
+import com.chipin.regalo.Regalo;
+import com.chipin.regalo.RegaloRepository;
+import org.jspecify.annotations.Nullable;
 
 import java.security.SecureRandom;
 import java.util.List;
@@ -41,7 +45,7 @@ public class GrupoService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> CAMPOS_MODIFICABLES_MIEMBRO = Set.of("/cuotaAsignada");
     private static final Set<String> CAMPOS_MODIFICABLES_GRUPO =
-            Set.of("/nombre", "/descripcion", "/importeObjetivo", "/fechaLimite", "/estado");
+            Set.of("/nombre", "/descripcion", "/importeObjetivo", "/fechaLimite", "/estado", "/personasPrevistas");
 
     private final GrupoRepository grupoRepository;
     private final MiembroGrupoRepository miembroGrupoRepository;
@@ -49,6 +53,7 @@ public class GrupoService {
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final AportacionRepository aportacionRepository;
+    private final RegaloRepository regaloRepository;
 
     // Constructor del servicio
     @Autowired
@@ -57,13 +62,23 @@ public class GrupoService {
                         UsuarioRepository usuarioRepository,
                         JsonMapper jsonMapper,
                         Validator validator,
-                        AportacionRepository aportacionRepository) {
+                        AportacionRepository aportacionRepository,
+                        RegaloRepository regaloRepository) {
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.usuarioRepository = usuarioRepository;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
         this.aportacionRepository = aportacionRepository;
+        this.regaloRepository = regaloRepository;
+    }
+
+    // Precio del regalo del grupo, para su objetivo cuando no tiene importeObjetivo (si lo tiene, no hace falta buscarlo)
+    private @Nullable BigDecimal precioRegalo(Grupo grupo) {
+        if (grupo.getImporteObjetivo() != null) {
+            return null;
+        }
+        return regaloRepository.findByGrupoId(grupo.getId()).map(Regalo::getPrecioActual).orElse(null);
     }
 
     // Buscamos un usuario por el id
@@ -110,6 +125,7 @@ public class GrupoService {
         errores.addAll(validator.validateProperty(grupoDTO, "nombre"));
         errores.addAll(validator.validateProperty(grupoDTO, "descripcion"));
         errores.addAll(validator.validateProperty(grupoDTO, "importeObjetivo"));
+        errores.addAll(validator.validateProperty(grupoDTO, "personasPrevistas"));
 
         // Solo validamos la fecha límite si se modifica
         // Esto se debe a que si se quiere modificar el grupo pasada la fecha límite, y esta no se toca,
@@ -149,7 +165,7 @@ public class GrupoService {
         comprobarMiembro(grupoId, usuarioActual);
 
         // El objeto grupo devuelto por findById se introduce como argmento en el from de GrupoDTO
-        return GrupoDTO.from(grupo, aportacionRepository.sumarConfirmadas(grupoId));
+        return GrupoDTO.from(grupo, aportacionRepository.sumarConfirmadas(grupoId), precioRegalo(grupo));
     }
 
     // Función para la creación del grupo
@@ -162,13 +178,15 @@ public class GrupoService {
         grupo.setDescripcion(dto.descripcion());
         grupo.setImporteObjetivo(dto.importeObjetivo());
         grupo.setFechaLimite(dto.fechaLimite());
+        grupo.setPersonasPrevistas(dto.personasPrevistas());
         grupo.setCreador(creador);
         grupo.setCodigoInvitacion(generarCodigoUnico());
 
         // Guardamos el grupo en la BD para asignarle un id y unimos ya el primer miembro (el creador)
         grupo = grupoRepository.save(grupo);
         miembroGrupoRepository.saveAndFlush(new MiembroGrupo(grupo, creador));
-        return GrupoDTO.from(grupo, BigDecimal.ZERO);
+        // Recién creado aún no tiene regalo: su objetivo es el importe, si se puso
+        return GrupoDTO.from(grupo, BigDecimal.ZERO, null);
     }
 
     // Función con la lógica para unirse a un grupo
@@ -238,15 +256,21 @@ public class GrupoService {
         // Una sola consulta con los totales de todos los grupos de la página, en vez de una por grupo (N+1)
         Page<Grupo> grupos = grupoRepository.findGruposDeMiembro(usuarioId, pageable);
         if(grupos.isEmpty()) {
-            return grupos.map(grupo -> GrupoDTO.from(grupo, BigDecimal.ZERO));
+            return grupos.map(grupo -> GrupoDTO.from(grupo, BigDecimal.ZERO, null));
         }
 
         Map<Long, BigDecimal> totales = aportacionRepository
                 .sumarConfirmadasPorGrupo(grupos.map(Grupo::getId).getContent())
                 .stream()
                 .collect(Collectors.toMap(TotalRecaudado::grupoId, TotalRecaudado::total));
+        // Igual con el precio de los regalos, para el objetivo de los grupos que no tienen importe
+        Map<Long, BigDecimal> precios = regaloRepository
+                .preciosPorGrupo(grupos.map(Grupo::getId).getContent())
+                .stream()
+                .collect(Collectors.toMap(PrecioRegalo::grupoId, PrecioRegalo::precio));
         // Los grupos sin aportaciones confirmadas no salen en la consulta: su total es 0
-        return grupos.map(grupo -> GrupoDTO.from(grupo, totales.getOrDefault(grupo.getId(), BigDecimal.ZERO)));
+        return grupos.map(grupo -> GrupoDTO.from(
+                grupo, totales.getOrDefault(grupo.getId(), BigDecimal.ZERO), precios.get(grupo.getId())));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -337,7 +361,7 @@ public class GrupoService {
         return MiembroDTO.from(miembroGrupoRepository.save(miembroGrupo));
     }
 
-    // Patch de un grupo. Se pueden modificar: nombre, descripcion, importeObjetivo, fechaLimite, estado
+    // Patch de un grupo. Se pueden modificar: nombre, descripcion, importeObjetivo, fechaLimite, estado, personasPrevistas
     @Transactional(rollbackFor = Exception.class)
     public GrupoDTO patchGrupo(Long grupoId, List<OperacionPatch> operaciones, Long usuarioActual)
             throws GrupoNoEncontradoException, PatchInvalidoException, SinPermisoException,
@@ -358,13 +382,13 @@ public class GrupoService {
             }
             if(!CAMPOS_MODIFICABLES_GRUPO.contains(op.path())) {
                 throw new PatchInvalidoException("No se puede modificar " + op.path() +
-                        ". Son modificables /nombre, /descripcion, /importeObjetivo, /fechaLimite, /estado.");
+                        ". Son modificables /nombre, /descripcion, /importeObjetivo, /fechaLimite, /estado, /personasPrevistas.");
             }
         }
 
         // El total no se modifica con el patch, pero va en el documento y en la respuesta
         BigDecimal totalRecaudado = aportacionRepository.sumarConfirmadas(grupoId);
-        ObjectNode documento = jsonMapper.valueToTree(GrupoDTO.from(grupo, totalRecaudado));
+        ObjectNode documento = jsonMapper.valueToTree(GrupoDTO.from(grupo, totalRecaudado, null));
         GrupoDTO resultado;
         EstadoGrupo nuevoEstado;
         try {
@@ -400,8 +424,10 @@ public class GrupoService {
         grupo.setDescripcion(resultado.descripcion());
         grupo.setImporteObjetivo(resultado.importeObjetivo());
         grupo.setFechaLimite(resultado.fechaLimite());
+        grupo.setPersonasPrevistas(resultado.personasPrevistas());
         grupo.setEstado(nuevoEstado);
 
-        return GrupoDTO.from(grupoRepository.save(grupo), totalRecaudado);
+        Grupo guardado = grupoRepository.save(grupo);
+        return GrupoDTO.from(guardado, totalRecaudado, precioRegalo(guardado));
     }
 }

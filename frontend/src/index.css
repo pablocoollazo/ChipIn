@@ -1,0 +1,123 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/instrument-sans';
+
+/*
+ * Paleta "Tomate y papel" (PRODUCT.md › Brand Commitments). Claro u oscuro según el sistema.
+ * Los colores se usan por su papel, no por su tono: bg-fondo, bg-superficie, text-tinta, text-tinta-suave,
+ * border-linea, text-tomate, bg-boton + text-sobre-boton, bg-mostaza (pendiente), text-error, border-borde-campo.
+ */
+:root {
+  color-scheme: light dark;
+
+  --fondo: #f6f1e7;
+  --superficie: #fffdf8;
+  --tinta: #1f1b16;
+  --tinta-suave: #6b6155;
+  --linea: #e3d9c8;
+  --tomate: #e4572e;
+  --boton: #c9441f;
+  --sobre-boton: #ffffff;
+  --mostaza: #f2b134;
+  /* Derivados para accesibilidad (WCAG 2.2 AA): */
+  /* texto de error, más oscuro que el botón: #C9441F sobre el fondo se queda en 4,31:1; este da 5,85:1. */
+  --error: #a8351a;
+  /* contorno de los campos: la línea #E3D9C8 no llega al 3:1 que pide un control; este da 3,47:1. */
+  --borde-campo: #8c7f6e;
+  /* Línea de las gráficas (historial de precios), validada con la skill de dataviz sobre la superficie. */
+  --serie: #c9441f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #17140f;
+    --superficie: #221e17;
+    --tinta: #f3ebdd;
+    --tinta-suave: #b3a794;
+    --linea: #3a3328;
+    --tomate: #ff7a52;
+    /* En oscuro el botón es el tomate claro con texto oscuro. */
+    --boton: #ff7a52;
+    --sobre-boton: #17140f;
+    /* Mostaza: el brief no da un valor oscuro; se mantiene el mismo hasta comprobar su contraste. */
+    --mostaza: #f2b134;
+    --error: #ff7a52; /* 7,13:1 sobre el fondo oscuro */
+    --borde-campo: #857868; /* 3,86:1 sobre la superficie oscura */
+    --serie: #f26a42; /* #FF7A52 se sale de la banda de luminosidad para marcas sobre oscuro */
+  }
+}
+
+@theme inline {
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-tinta: var(--tinta);
+  --color-tinta-suave: var(--tinta-suave);
+  --color-linea: var(--linea);
+  --color-tomate: var(--tomate);
+  --color-boton: var(--boton);
+  --color-sobre-boton: var(--sobre-boton);
+  --color-mostaza: var(--mostaza);
+  --color-error: var(--error);
+  --color-borde-campo: var(--borde-campo);
+  --color-serie: var(--serie);
+
+  /* Texto: Instrument Sans (también la fuente por defecto). Títulos y cifras: Bricolage Grotesque. */
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-titulo: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+ * Sobre el tomate (panel de acceso, franja móvil): la marca pide texto oscuro también en modo oscuro, así
+ * que dentro se fijan la tinta y el papel del tema claro. El fondo es el tomate claro #E4572E en los dos temas:
+ * el #FF7A52 del modo oscuro ocupando media pantalla deslumbra en una sala a oscuras. #1F1B16 sobre #E4572E: 4,65:1.
+ */
+@utility sobre-tomate {
+  --tinta: #1f1b16;
+  --tinta-suave: #6b6155;
+  --superficie: #fffdf8;
+  --linea: #e3d9c8;
+  --boton: #c9441f;
+  --tomate: #e4572e;
+  background-color: var(--tomate);
+  color: var(--tinta);
+}
+
+/* Importes y cifras: Bricolage con números tabulares, para que "74 € de 120 €" no baile al cambiar. */
+@utility cifra {
+  font-family: var(--font-titulo);
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  /* Todo va en rem: en pantallas anchas la letra (y con ella todo) crece un poco, de 16 px a 1440 hasta 20 px a 2400,
+     para no dejar una app diminuta en medio de un monitor grande. */
+  html {
+    font-size: clamp(100%, 0.417vw + 0.625rem, 125%);
+  }
+
+  body {
+    @apply bg-fondo font-sans text-tinta antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-titulo;
+    text-wrap: balance;
+  }
+
+  /* Lo que el navegador pinta por su cuenta también lleva la paleta. */
+  ::selection {
+    background: var(--mostaza);
+    color: #1f1b16;
+  }
+
+  input {
+    caret-color: var(--boton);
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--tinta);
+    outline-offset: 2px;
+  }
+}

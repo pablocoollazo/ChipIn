@@ -24,6 +24,7 @@ public class RegaloService {
     private final MiembroGrupoRepository miembroGrupoRepository;
     private final HistorialPrecioRepository historialPrecioRepository;
     private final AlertaPrecioRepository alertaPrecioRepository;
+    private final ProveedorPrecios proveedorPrecios;
 
     public record ResultadoGuardar(RegaloDTO regalo, boolean creado) {}
 
@@ -33,12 +34,14 @@ public class RegaloService {
             GrupoRepository grupoRepository,
             MiembroGrupoRepository miembroGrupoRepository,
             HistorialPrecioRepository historialPrecioRepository,
-            AlertaPrecioRepository alertaPrecioRepository) {
+            AlertaPrecioRepository alertaPrecioRepository,
+            ProveedorPrecios proveedorPrecios) {
         this.regaloRepository = regaloRepository;
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.historialPrecioRepository = historialPrecioRepository;
         this.alertaPrecioRepository = alertaPrecioRepository;
+        this.proveedorPrecios = proveedorPrecios;
     }
 
     public RegaloDTO get(Long grupoId, Long usuarioActual)
@@ -65,6 +68,7 @@ public class RegaloService {
             regalo = new Regalo();
             regalo.setGrupo(grupo);
         }
+        boolean productoNuevo = creado || !dto.url().equals(regalo.getUrl());
 
         regalo.setUrl(dto.url());
         regalo.setNombre(dto.nombre());
@@ -74,7 +78,25 @@ public class RegaloService {
 
         Regalo guardado = regaloRepository.save(regalo);
 
-        aplicarPrecio(guardado, dto.precioActual());
+        // Sin precio en el body: si el producto es nuevo, se pregunta a la tienda (precio inicial y, si no se dio,
+        // nombre e imagen); si es el mismo enlace, se conserva el precio que tenía. Un precio en el body manda siempre.
+        BigDecimal precio = dto.precioActual();
+        if (precio == null) {
+            if (productoNuevo) {
+                FichaProducto ficha = consultarTienda(guardado);
+                precio = ficha.precio();
+                if (isBlank(guardado.getNombre()) && ficha.nombre() != null) {
+                    guardado.setNombre(recortar(ficha.nombre(), 255));
+                }
+                if (guardado.getImagenUrl() == null && ficha.imagenUrl() != null && ficha.imagenUrl().length() <= 1000) {
+                    guardado.setImagenUrl(ficha.imagenUrl());
+                }
+            } else {
+                precio = guardado.getPrecioActual();
+            }
+        }
+
+        aplicarPrecio(guardado, precio);
 
         return new ResultadoGuardar(RegaloDTO.from(guardado), creado);
     }
@@ -98,6 +120,26 @@ public class RegaloService {
 
     public List<Regalo> buscarRegalosParaActualizar() {
         return regaloRepository.findByGrupoEstado(EstadoGrupo.ABIERTO);
+    }
+
+    // La tienda puede fallar (red, cuota de kwery…): entonces el regalo se guarda igual, sin precio, y el
+    // actualizador lo vuelve a intentar cada mañana.
+    private FichaProducto consultarTienda(Regalo regalo) {
+        try {
+            return proveedorPrecios.consultar(regalo).orElse(new FichaProducto(null, null, null));
+        } catch (RuntimeException e) {
+            log.warn("Regalo {}: no se pudo consultar la tienda al enlazarlo", regalo.getId(), e);
+            return new FichaProducto(null, null, null);
+        }
+    }
+
+    private static boolean isBlank(@Nullable String texto) {
+        return texto == null || texto.isBlank();
+    }
+
+    private static String recortar(String texto, int maximo) {
+        String limpio = texto.strip();
+        return limpio.length() <= maximo ? limpio : limpio.substring(0, maximo);
     }
 
     private Grupo buscarGrupo(Long grupoId) throws GrupoNoEncontradoException {
