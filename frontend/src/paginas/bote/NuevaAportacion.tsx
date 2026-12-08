@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/cliente'
 import { erroresDeCampo, mensajeGeneral } from '../../api/errores'
 import { usePostGruposIdAportaciones } from '../../api/generated/endpoints/aportaciones/aportaciones'
@@ -36,6 +36,12 @@ export const NuevaAportacion = ({
   const [forma, setForma] = useState<Forma>('Bizum')
   const [general, setGeneral] = useState<string | null>(null)
   const [apuntada, setApuntada] = useState(false)
+  // El aviso de "Apuntada." se quita solo a los 8 s, para que no se quede después de marcarla como pagada
+  useEffect(() => {
+    if (!apuntada) return
+    const t = setTimeout(() => setApuntada(false), 8000)
+    return () => clearTimeout(t)
+  }, [apuntada])
   const intento = useRef<{ clave: string; datos: string } | null>(null)
   const { valores, props, validar, marcar, anunciar, anuncio, reiniciar } = useFormulario(
     { importe: sugerido ? importeEnCampo(sugerido) : '', nota: '' },

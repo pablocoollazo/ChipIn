@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useCerrarSesion } from '../../auth/useCerrarSesion'
 import { useNombreUsuario } from '../../auth/useNombreUsuario'
 import { claseBoton } from '../../componentes/claseBoton'
@@ -81,6 +81,8 @@ export const MarcoApp = () => {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      {/* Cada pantalla nueva empieza arriba; al volver atrás, donde se dejó */}
+      <ScrollRestoration />
       <a
         href="#contenido"
         className="sr-only z-30 rounded-lg bg-superficie px-4 py-3 font-semibold focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
