@@ -14,16 +14,19 @@ import java.util.concurrent.ThreadLocalRandom;
 @NullMarked
 public class ProveedorPreciosSimulado implements ProveedorPrecios {
     @Override
-    public Optional<BigDecimal> consultarPrecio(Regalo regalo) {
+    public Optional<FichaProducto> consultar(Regalo regalo) {
         BigDecimal precioActual = regalo.getPrecioActual();
         if (precioActual == null) {
-            return Optional.empty();
+            // Precio inicial al enlazarlo: entre 20 y 150 €, siempre el mismo para el mismo enlace (como una tienda).
+            // Sin nombre: el simulado no sabe qué producto es.
+            long centimos = 2_000 + Math.floorMod(regalo.getUrl().hashCode(), 13_000);
+            return Optional.of(new FichaProducto(null, null, BigDecimal.valueOf(centimos, 2)));
         }
 
         var random = ThreadLocalRandom.current();
         double factor = random.nextInt(5) == 0 ? random.nextDouble(0.7, 0.8) : random.nextDouble(0.95, 1.05);
 
         BigDecimal nuevo = precioActual.multiply(BigDecimal.valueOf(factor)).setScale(2, RoundingMode.HALF_UP);
-        return Optional.of(nuevo);
+        return Optional.of(new FichaProducto(null, null, nuevo));
     }
 }

@@ -47,11 +47,12 @@ Table grupo {
   id bigint [pk, increment]
   nombre varchar(100) [not null]
   descripcion text
-  importe_objetivo decimal(10,2) [not null, note: 'Meta del bote; > 0']
+  importe_objetivo decimal(10,2) [note: 'Meta del bote; > 0. Opcional: sin ella, la meta es el precio del regalo']
   creador_id bigint [not null, ref: > usuario.id]
   codigo_invitacion varchar(12) [not null, unique]
   estado estado_grupo [not null, default: 'ABIERTO']
   fecha_limite date
+  personas_previstas int [note: 'Opcional; > 0. La parte de cada uno es la meta (importe_objetivo o precio del regalo) / personas_previstas']
   fecha_creacion timestamp [not null, default: `now()`]
 }
 

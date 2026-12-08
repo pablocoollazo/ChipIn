@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8080",
+      "url": "http://localhost:8081",
       "description": "Generated server url"
     }
   ],
@@ -411,7 +411,7 @@
           "Regalo"
         ],
         "summary": "Crear o reemplazar el regalo",
-        "description": "Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Solo el creador del grupo.",
+        "description": "Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Excepción, `precioActual`: si no se envía y el enlace es nuevo, se consulta en la tienda (y también el nombre y la imagen, si no se envían); si el enlace es el mismo, se conserva el precio. Solo el creador del grupo.",
         "operationId": "put",
         "parameters": [
           {
@@ -1654,7 +1654,7 @@
           "Grupos"
         ],
         "summary": "Modificar un grupo",
-        "description": "Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.",
+        "description": "Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite`, `/personasPrevistas` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.",
         "operationId": "patchGrupo",
         "parameters": [
           {
@@ -2690,7 +2690,7 @@
           },
           "importeObjetivo": {
             "type": "number",
-            "description": "Importe que se desea alcanzar con el grupo. Dos cifras decimales.",
+            "description": "Opcional. Importe que se desea alcanzar con el grupo, con dos cifras decimales. Sin él, la meta es el precio del regalo (ver `objetivo`).",
             "example": 120.0,
             "exclusiveMinimum": 0
           },
@@ -2733,10 +2733,23 @@
             "type": "number",
             "description": "Asignado por el servidor. Suma del total que se ha recaudado hasta el momento. Solo cuentan las confirmadas.",
             "readOnly": true
+          },
+          "personasPrevistas": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Opcional. Cuántas personas espera el creador que pongan dinero; la parte orientativa de cada una es importeObjetivo / personasPrevistas. No limita quién se une.",
+            "example": 6,
+            "exclusiveMinimum": 0,
+            "maximum": 1000
+          },
+          "objetivo": {
+            "type": "number",
+            "description": "Asignado por el servidor. La meta del grupo: `importeObjetivo` si se puso; si no, el precio actual del regalo, que va cambiando con él. Null si no hay ninguno de los dos.",
+            "example": 120.0,
+            "readOnly": true
           }
         },
         "required": [
-          "importeObjetivo",
           "nombre"
         ]
       },

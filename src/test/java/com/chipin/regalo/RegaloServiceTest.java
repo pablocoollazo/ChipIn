@@ -145,12 +145,35 @@ class RegaloServiceTest {
     }
 
     @Test
-    void guardarSinPrecioLoQuitaYNoAnadeHistorial() throws Exception {
+    void guardarSinPrecioConElMismoEnlaceConservaElPrecio() throws Exception {
+        Instant antes = regaloDelGrupo().getFechaUltimaActualizacion();
+
         RegaloService.ResultadoGuardar resultado = regaloService.guardar(GRUPO, datos(URL, null, null), JOHN);
 
-        assertNull(resultado.regalo().precioActual());
-        assertNull(resultado.regalo().fechaUltimaActualizacion());
+        assertEquals(0, new BigDecimal("89.99").compareTo(resultado.regalo().precioActual()));
+        assertEquals(antes, resultado.regalo().fechaUltimaActualizacion());
         assertEquals(3, historial().size());
+    }
+
+    @Test
+    void guardarSinPrecioConOtroEnlacePideElPrecioALaTienda() throws Exception {
+        // Los tests usan el proveedor simulado, que da un precio inicial entre 20 y 150 € a cada enlace
+        RegaloService.ResultadoGuardar resultado =
+                regaloService.guardar(GRUPO, datos("https://www.amazon.es/dp/B0OTRO0001", null, null), JOHN);
+
+        BigDecimal precio = resultado.regalo().precioActual();
+        assertNotNull(precio);
+        assertTrue(precio.compareTo(new BigDecimal("20")) >= 0 && precio.compareTo(new BigDecimal("150")) < 0);
+        assertNotNull(resultado.regalo().fechaUltimaActualizacion());
+        assertEquals(4, historial().size());
+    }
+
+    @Test
+    void guardarConPrecioEnElBodyNoPreguntaALaTienda() throws Exception {
+        RegaloService.ResultadoGuardar resultado = regaloService.guardar(
+                GRUPO, datos("https://www.amazon.es/dp/B0OTRO0001", new BigDecimal("12.34"), null), JOHN);
+
+        assertEquals(0, new BigDecimal("12.34").compareTo(resultado.regalo().precioActual()));
     }
 
     @Test

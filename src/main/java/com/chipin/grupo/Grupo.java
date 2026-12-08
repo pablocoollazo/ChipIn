@@ -25,7 +25,8 @@ public class Grupo {
     @Column(columnDefinition = "TEXT")
     private String descripcion;
 
-    @Column(nullable = false, precision = 10, scale = 2)
+    // Opcional: sin él, la meta del grupo es el precio de su regalo (ver GrupoDTO.objetivo)
+    @Column(precision = 10, scale = 2)
     private BigDecimal importeObjetivo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -41,6 +42,10 @@ public class Grupo {
 
     @Column()
     private LocalDate fechaLimite;
+
+    // Cuántos espera el creador que pongan dinero; con él, la parte de cada uno es importeObjetivo / personasPrevistas
+    @Column()
+    private Integer personasPrevistas;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

@@ -3,6 +3,7 @@ package com.chipin.grupo;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,9 +23,9 @@ public record GrupoDTO(
         @Size(max = 1000)
         String descripcion,
 
-        @Schema(description = "Importe que se desea alcanzar con el grupo. Dos cifras decimales.",
-                example = "120.00")
-        @NotNull @Positive @Digits(integer = 8, fraction = 2)
+        @Schema(description = "Opcional. Importe que se desea alcanzar con el grupo, con dos cifras decimales. Sin él, " +
+                "la meta es el precio del regalo (ver `objetivo`).", example = "120.00")
+        @Positive @Digits(integer = 8, fraction = 2)
         BigDecimal importeObjetivo,
 
         @Schema(description = "Asignado por el servidor. Identificador del usuario creador del grupo.",
@@ -52,10 +53,22 @@ public record GrupoDTO(
         @Schema(description = "Asignado por el servidor. Suma del total que se ha recaudado hasta el momento. Solo " +
                 "cuentan las confirmadas.")
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-        BigDecimal totalRecaudado) {
+        BigDecimal totalRecaudado,
+
+        @Schema(description = "Opcional. Cuántas personas espera el creador que pongan dinero; la parte orientativa de " +
+                "cada una es importeObjetivo / personasPrevistas. No limita quién se une.", example = "6")
+        @Positive @Max(1000)
+        Integer personasPrevistas,
+
+        @Schema(description = "Asignado por el servidor. La meta del grupo: `importeObjetivo` si se puso; si no, el " +
+                "precio actual del regalo, que va cambiando con él. Null si no hay ninguno de los dos.",
+                example = "120.00")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        BigDecimal objetivo) {
 
     // Metodo para convertir un objeto Grupo a GrupoDTO
-    public static GrupoDTO from (Grupo grupo, BigDecimal totalRecaudado) {
+    // precioRegalo: el precio actual del regalo del grupo (null si no tiene, o no tiene precio)
+    public static GrupoDTO from (Grupo grupo, BigDecimal totalRecaudado, @Nullable BigDecimal precioRegalo) {
         return new GrupoDTO(
                 grupo.getId(),
                 grupo.getNombre(),
@@ -66,7 +79,9 @@ public record GrupoDTO(
                 grupo.getEstado(),
                 grupo.getFechaLimite(),
                 grupo.getFechaCreacion(),
-                totalRecaudado
+                totalRecaudado,
+                grupo.getPersonasPrevistas(),
+                grupo.getImporteObjetivo() != null ? grupo.getImporteObjetivo() : precioRegalo
         );
     }
 }

@@ -28,7 +28,8 @@ public class ActualizadorPrecios {
 
         for (Regalo regalo : regalos) {
             try {
-                Optional<BigDecimal> precio = proveedorPrecios.consultarPrecio(regalo);
+                Optional<BigDecimal> precio =
+                        proveedorPrecios.consultar(regalo).map(FichaProducto::precio);
                 if (precio.isPresent()) {
                     regaloService.actualizarPrecio(regalo.getId(), precio.get());
                 } else {

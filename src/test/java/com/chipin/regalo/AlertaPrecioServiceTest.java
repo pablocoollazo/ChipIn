@@ -312,9 +312,10 @@ class AlertaPrecioServiceTest {
 
     @Test
     void putEnRegaloSinPrecioNoDispara() throws Exception {
-        RegaloDTO sinPrecio =
-                new RegaloDTO(null, null, "https://www.amazon.es/dp/B0EXAMPLE", "Auriculares", null, null, null, null, null);
-        regaloService.guardar(GRUPO, sinPrecio, JOHN);
+        // Un regalo sin precio (la tienda no lo dio): se deja así directamente, porque guardar sin precio lo conserva
+        Regalo regalo = regaloRepository.findByGrupoId(GRUPO).orElseThrow();
+        regalo.setPrecioActual(null);
+        regaloRepository.saveAndFlush(regalo);
 
         AlertaPrecioDTO actualizada = alertaPrecioService.put(GRUPO, alertaDeJane(), datos("95.00", null), JANE);
 

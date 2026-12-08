@@ -317,7 +317,7 @@ public class GrupoController {
     @Operation(
             summary = "Modificar un grupo",
             description = "Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, " +
-                    "`/importeObjetivo`, `/fechaLimite` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → " +
+                    "`/importeObjetivo`, `/fechaLimite`, `/personasPrevistas` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → " +
                     "`COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como " +
                     "pagada."
     )
