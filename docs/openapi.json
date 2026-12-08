@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8081",
+      "url": "http://localhost:8080",
       "description": "Generated server url"
     }
   ],
@@ -36,6 +36,10 @@
     {
       "name": "Alertas de precio",
       "description": "Avisos de bajada de precio del regalo; cada usuario gestiona las suyas"
+    },
+    {
+      "name": "Pagos",
+      "description": "Pago de aportaciones con tarjeta mediante Stripe"
     },
     {
       "name": "Grupos",
@@ -783,6 +787,63 @@
         }
       }
     },
+    "/webhooks/stripe": {
+      "post": {
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Recibir un aviso de Stripe",
+        "description": "Solo lo llama Stripe (en local, a través de `stripe listen`). No usa token: se acepta si la firma `Stripe-Signature` es válida. Si se ha pagado una aportación con tarjeta, pasa a `CONFIRMADA`; si caduca sin pagar, a `RECHAZADA`. Los avisos repetidos, los de pagos que no son de ChipIn y los de aportaciones ya resueltas se ignoran.",
+        "operationId": "recibir",
+        "parameters": [
+          {
+            "name": "Stripe-Signature",
+            "in": "header",
+            "description": "Firma del aviso, calculada por Stripe con el secreto del webhook.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Aviso recibido"
+          },
+          "400": {
+            "description": "Falta la firma o no es válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Los avisos de Stripe no están configurados en este servidor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/usuarios": {
       "get": {
         "tags": [
@@ -1309,7 +1370,7 @@
           "Aportaciones"
         ],
         "summary": "Crear una aportación",
-        "description": "Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. De momento solo se admite el método `MANUAL`, y la aportación empieza `PENDIENTE`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.",
+        "description": "Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. La aportación empieza `PENDIENTE`. Con `AUTOMATICO` (tarjeta) se crea además un pago en Stripe y la respuesta trae `urlPago`, a la que hay que redirigir; al pagar pasa sola a `CONFIRMADA`, y si caduca sin pagar (30 minutos), a `RECHAZADA`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.",
         "operationId": "create_3",
         "parameters": [
           {
@@ -1372,7 +1433,7 @@
             }
           },
           "400": {
-            "description": "Datos inválidos, falta la Idempotency-Key o el método es AUTOMATICO",
+            "description": "Datos inválidos o falta la Idempotency-Key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1413,6 +1474,16 @@
           },
           "409": {
             "description": "Clave usada por otro usuario o en otro grupo, o grupo no abierto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pago con tarjeta no disponible: Stripe no está configurado o no responde",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2058,7 +2129,7 @@
           "Aportaciones"
         ],
         "summary": "Cambiar el estado de una aportación",
-        "description": "Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar.",
+        "description": "Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar. Las de tarjeta (`AUTOMATICO`) no se cambian a mano: las confirma o rechaza Stripe.",
         "operationId": "patch_1",
         "parameters": [
           {
@@ -2145,7 +2216,7 @@
             }
           },
           "409": {
-            "description": "Transición de estado no válida, o grupo completado",
+            "description": "Transición de estado no válida, grupo completado o aportación con tarjeta",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2785,7 +2856,7 @@
           },
           "metodo": {
             "type": "string",
-            "description": "Método empleado (Manual) para realizar el pago.",
+            "description": "Método de pago: MANUAL (Bizum o efectivo, lo confirma el creador) o AUTOMATICO (tarjeta con Stripe, se confirma sola al pagar).",
             "enum": [
               "MANUAL",
               "AUTOMATICO"
@@ -2827,6 +2898,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Asignado por el servidor. Fecha en la que el creador confirma la aportación. Si se rechaza o no se ha confirmado, tiene null.",
+            "readOnly": true
+          },
+          "urlPago": {
+            "type": "string",
+            "description": "Asignado por el servidor. Solo al crear una aportación con tarjeta (AUTOMATICO): página de Stripe a la que hay que redirigir para pagar. En el resto de casos, null.",
+            "example": "https://checkout.stripe.com/c/pay/cs_test_a1b2c3",
             "readOnly": true
           }
         },
