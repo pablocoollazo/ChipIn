@@ -147,7 +147,7 @@ export const Bote = () => {
             soyOrganizador={soyOrganizador}
             completado={bote.estado === 'COMPLETADO'}
           />
-          <Miembros miembros={listaMiembros} aportaciones={listaAportaciones} creadorId={bote.creadorId} usuarioId={usuarioId} />
+          <Miembros grupoId={id} miembros={listaMiembros} aportaciones={listaAportaciones} creadorId={bote.creadorId} usuarioId={usuarioId} />
         </div>
       </div>
     </div>

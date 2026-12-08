@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { RequiereSesion } from './auth/RequiereSesion'
 import { SinSesion } from './auth/SinSesion'
+import { Cuenta } from './paginas/cuenta/Cuenta'
 import { Bote } from './paginas/bote/Bote'
 import { MarcoApp } from './paginas/app/MarcoApp'
 import { Botes } from './paginas/botes/Botes'
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
           { path: '/botes/nuevo', element: <NuevoBote /> },
           { path: '/botes/:id', element: <Bote /> },
           { path: '/unirse', element: <Unirse /> },
+          { path: '/cuenta', element: <Cuenta /> },
         ],
       },
     ],

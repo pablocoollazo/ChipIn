@@ -54,6 +54,13 @@ const MenuCuenta = ({ nombre }: { nombre?: string }) => {
           className="absolute top-full right-0 z-20 mt-1 w-60 rounded-xl border border-linea bg-superficie p-2 shadow-[0_10px_30px_-12px_rgba(31,27,22,0.35)]"
         >
           <p className="truncate px-3 pt-2 pb-3 font-semibold">{nombre}</p>
+          <Link
+            to="/cuenta"
+            onClick={() => setAbierto(false)}
+            className="flex h-11 w-full items-center rounded-lg px-3 text-tinta-suave hover:bg-[color-mix(in_srgb,var(--tinta)_6%,transparent)] hover:text-tinta"
+          >
+            Mi cuenta
+          </Link>
           <button
             type="button"
             onClick={cerrarSesion}
@@ -94,6 +101,9 @@ export const MarcoApp = () => {
           </NavLink>
           <NavLink to="/unirse" className={claseNav}>
             Unirme con código
+          </NavLink>
+          <NavLink to="/cuenta" className={claseNav}>
+            Mi cuenta
           </NavLink>
         </nav>
         <div className="mt-auto border-t border-linea px-1 pt-5">
