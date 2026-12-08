@@ -11,8 +11,7 @@ import com.chipin.grupo.GrupoService;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
 import com.chipin.pago.PagoNoDisponibleException;
-import com.chipin.pago.PasarelaPago;
-import com.chipin.pago.SesionPago;
+import com.chipin.pago.StripeService;
 import com.chipin.patch.TipoOperacionPatch;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,7 +51,7 @@ class AportacionServiceTest {
 
     // Stripe simulado: los tests no llaman a la pasarela de verdad
     @MockitoBean
-    private PasarelaPago pasarelaPago;
+    private StripeService stripeService;
 
     @Autowired
     private AportacionService aportacionService;
@@ -168,7 +167,7 @@ class AportacionServiceTest {
 
     @Test
     void createAutomaticoCreaElPagoEnStripeYDevuelveSuUrl() throws Exception {
-        when(pasarelaPago.crearSesion(any())).thenReturn(new SesionPago("cs_test_1", "https://stripe.test/cs_test_1"));
+        when(stripeService.crearPago(any())).thenReturn("https://stripe.test/cs_test_1");
 
         AportacionService.ResultadoCrear resultado =
                 aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE);
@@ -176,27 +175,11 @@ class AportacionServiceTest {
         assertTrue(resultado.creada());
         assertEquals(EstadoAportacion.PENDIENTE, resultado.aportacionDTO().estado());
         assertEquals("https://stripe.test/cs_test_1", resultado.aportacionDTO().urlPago());
-        assertEquals("cs_test_1", aportacion(resultado.aportacionDTO().id()).getReferenciaExterna());
-    }
-
-    @Test
-    void createAutomaticoRepetidoDevuelveLaMismaUrlSinCrearOtroPago() throws Exception {
-        when(pasarelaPago.crearSesion(any())).thenReturn(new SesionPago("cs_test_1", "https://stripe.test/cs_test_1"));
-        when(pasarelaPago.urlSesion("cs_test_1")).thenReturn("https://stripe.test/cs_test_1");
-        Long id = aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE)
-                .aportacionDTO().id();
-
-        AportacionService.ResultadoCrear repetida =
-                aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE);
-
-        assertFalse(repetida.creada());
-        assertEquals(id, repetida.aportacionDTO().id());
-        assertEquals("https://stripe.test/cs_test_1", repetida.aportacionDTO().urlPago());
     }
 
     @Test
     void createAutomaticoSinStripeLanza503() throws Exception {
-        when(pasarelaPago.crearSesion(any())).thenThrow(new PagoNoDisponibleException("Sin clave"));
+        when(stripeService.crearPago(any())).thenThrow(new PagoNoDisponibleException("Sin clave"));
 
         assertThrows(PagoNoDisponibleException.class,
                 () -> aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE));
@@ -207,7 +190,7 @@ class AportacionServiceTest {
         AportacionDTO creada = aportacionService.create(GRUPO, manual("10.00"), "test-1", JANE).aportacionDTO();
 
         assertNull(creada.urlPago());
-        verify(pasarelaPago, never()).crearSesion(any());
+        verify(stripeService, never()).crearPago(any());
     }
 
     @Test
@@ -365,7 +348,7 @@ class AportacionServiceTest {
 
     @Test
     void patchDeUnaAportacionConTarjetaLanza409() throws Exception {
-        when(pasarelaPago.crearSesion(any())).thenReturn(new SesionPago("cs_test_1", "https://stripe.test/cs_test_1"));
+        when(stripeService.crearPago(any())).thenReturn("https://stripe.test/cs_test_1");
         Long id = aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE)
                 .aportacionDTO().id();
 

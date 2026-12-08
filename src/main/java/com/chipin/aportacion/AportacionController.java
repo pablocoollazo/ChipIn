@@ -60,8 +60,7 @@ public class AportacionController {
                     "empieza `PENDIENTE`. Con `AUTOMATICO` (tarjeta) se crea además un pago en Stripe y la " +
                     "respuesta trae `urlPago`, a la que hay que redirigir; al pagar pasa sola a `CONFIRMADA`, y " +
                     "si caduca sin pagar (30 minutos), a `RECHAZADA`. Si se repite la misma `Idempotency-Key`, " +
-                    "devuelve la aportación que ya existía en vez de crear otra (con su `urlPago` si aún no se ha " +
-                    "pagado)."
+                    "devuelve la aportación que ya existía en vez de crear otra."
     )
     @ApiResponses(
             value = {

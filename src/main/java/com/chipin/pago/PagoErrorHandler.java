@@ -25,4 +25,17 @@ public class PagoErrorHandler {
                 .toUri());
         return ErrorResponse.builder(ex, problemDetail).build();
     }
+
+    @ExceptionHandler(FirmaWebhookNoValidaException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handle(FirmaWebhookNoValidaException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        problemDetail.setTitle("Firma del webhook no válida");
+        problemDetail.setDetail(ex.getMessage());
+        problemDetail.setType(MvcUriComponentsBuilder.fromController(ErrorController.class)
+                .pathSegment("error", "firma-webhook-no-valida")
+                .build()
+                .toUri());
+        return ErrorResponse.builder(ex, problemDetail).build();
+    }
 }

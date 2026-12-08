@@ -73,6 +73,9 @@ public class SeguridadConfig {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.DELETE, "/refresh-tokens")
                                 .permitAll()
+                                // Lo llama Stripe, sin token: se fía de él porque comprueba la firma
+                                .requestMatchers(HttpMethod.POST, "/webhooks/stripe")
+                                .permitAll()
                                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                                 .permitAll()
                                 .requestMatchers("/error")

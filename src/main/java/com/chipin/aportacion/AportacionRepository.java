@@ -15,6 +15,9 @@ public interface AportacionRepository extends JpaRepository<Aportacion, Long> {
     // Esto evita que un reintento de aportación (usa misma clave) quede duplicado cuando ya se aceptara el 1ro
     Optional<Aportacion> findByClaveIdempotencia(String claveIdempotencia);
 
+    // Aportación con tarjeta a la que pertenece una página de pago de Stripe (para el webhook)
+    Optional<Aportacion> findByReferenciaExterna(String referenciaExterna);
+
     // Se busca por id y grupo, de forma que una aportación de otro grupo da 404 aunque exista
     Optional<Aportacion> findByIdAndGrupoId(Long id, Long grupoId);
 

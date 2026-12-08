@@ -2,8 +2,7 @@ package com.chipin.aportacion;
 
 import com.chipin.auth.SinPermisoException;
 import com.chipin.pago.PagoNoDisponibleException;
-import com.chipin.pago.PasarelaPago;
-import com.chipin.pago.SesionPago;
+import com.chipin.pago.StripeService;
 import com.chipin.grupo.EstadoGrupo;
 import com.chipin.grupo.Grupo;
 import com.chipin.grupo.GrupoNoAbiertoException;
@@ -16,7 +15,6 @@ import com.chipin.usuario.Usuario;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import com.chipin.usuario.UsuarioRepository;
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -46,19 +44,19 @@ public class AportacionService {
     private final GrupoService grupoService;
     private final UsuarioRepository usuarioRepository;
     private final JsonMapper jsonMapper;
-    private final PasarelaPago pasarelaPago;
+    private final StripeService stripeService;
 
     @Autowired
     public AportacionService(AportacionRepository aportacionRepository,
                              GrupoService grupoService,
                              UsuarioRepository usuarioRepository,
                              JsonMapper jsonMapper,
-                             PasarelaPago pasarelaPago) {
+                             StripeService stripeService) {
         this.aportacionRepository = aportacionRepository;
         this.grupoService = grupoService;
         this.usuarioRepository = usuarioRepository;
         this.jsonMapper = jsonMapper;
-        this.pasarelaPago = pasarelaPago;
+        this.stripeService = stripeService;
     }
 
     // Crear una aportación. Si es con tarjeta (AUTOMATICO), se crea también su página de pago en Stripe
@@ -79,7 +77,7 @@ public class AportacionService {
                 throw new ClaveIdempotenciaEnUsoException(claveIdempotencia);
             }
             // Si coinciden, se devuelve la existente (es creada ahora? -> false)
-            return new ResultadoCrear(AportacionDTO.from(aportacion, urlPagoPendiente(aportacion)), false);
+            return new ResultadoCrear(AportacionDTO.from(aportacion), false);
         }
 
         // Como se tiene que crear la aportación, se comprueba que el grupo acepte aportaciones
@@ -99,24 +97,12 @@ public class AportacionService {
         aportacion.setClaveIdempotencia(claveIdempotencia);
         Aportacion guardada = aportacionRepository.save(aportacion);
 
-        // La página de pago se crea después de guardarla porque Stripe necesita su id. Si Stripe falla, el
-        // rollback la borra y se puede reintentar con la misma clave
+        // Con tarjeta se crea también su página de pago en Stripe. Si Stripe falla, el rollback deshace la aportación
         String urlPago = null;
         if(guardada.getMetodo() == MetodoPago.AUTOMATICO) {
-            SesionPago sesion = pasarelaPago.crearSesion(guardada);
-            guardada.setReferenciaExterna(sesion.id());
-            urlPago = sesion.url();
+            urlPago = stripeService.crearPago(guardada);
         }
         return new ResultadoCrear(AportacionDTO.from(guardada, urlPago), true);
-    }
-
-    // Si se reintenta crear un pago con tarjeta que aún no se ha pagado, se devuelve otra vez su página de pago
-    private @Nullable String urlPagoPendiente(Aportacion aportacion) throws PagoNoDisponibleException {
-        if(aportacion.getMetodo() != MetodoPago.AUTOMATICO || aportacion.getEstado() != EstadoAportacion.PENDIENTE
-                || aportacion.getReferenciaExterna() == null) {
-            return null;
-        }
-        return pasarelaPago.urlSesion(aportacion.getReferenciaExterna());
     }
 
     // Aportaciones de un grupo, paginadas. Las pueden ver todos sus miembros
