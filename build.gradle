@@ -37,6 +37,7 @@ dependencies {
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
+	implementation 'com.stripe:stripe-java:34.2.0'
 }
 
 tasks.named('test') {
