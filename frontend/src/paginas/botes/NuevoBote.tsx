@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { erroresDeCampo, mensajeGeneral } from '../../api/errores'
 import { usePostGrupos } from '../../api/generated/endpoints/grupos/grupos'
+import { usePutGruposGrupoIdRegalo } from '../../api/generated/endpoints/regalo/regalo'
+import { esUrl, tiendaDesdeUrl } from '../bote/regalo/dominio'
 import { useUsuarioId } from '../../auth/sesion'
 import { Anuncio } from '../../componentes/Anuncio'
 import { AreaTexto } from '../../componentes/AreaTexto'
@@ -15,6 +17,7 @@ import { useTitulo } from '../../componentes/useTitulo'
 import { euros, hoy } from '../../formato'
 import { useFormulario } from '../../formularios/useFormulario'
 import { leerImporte, maximo, requerido, validarImporte } from '../../formularios/validacion'
+import { validarPersonas } from '../bote/partes'
 
 // /botes/nuevo: crear un bote (POST /grupos) con las reglas de GrupoDTO. Al crearlo, al detalle, que enseña
 // el código para pasarlo al grupo. En escritorio, a la derecha, el tarro se va etiquetando mientras se escribe.
@@ -40,40 +43,68 @@ export const NuevoBote = () => {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const crear = usePostGrupos()
+  const enlazar = usePutGruposGrupoIdRegalo()
   const [general, setGeneral] = useState<string | null>(null)
   const { valores, props, validar, marcar, anuncio } = useFormulario(
-    { nombre: '', importe: '', fecha: '', descripcion: '' },
+    { nombre: '', enlace: '', importe: '', personas: '', fecha: '', descripcion: '' },
     {
       nombre: (v) => requerido('Ponle un nombre al bote.')(v) ?? maximo(v.trim(), 100),
-      importe: validarImporte('Escribe cuánto queréis juntar.'),
+      enlace: (v) =>
+        v.trim() === '' ? undefined : !esUrl(v) ? 'Tiene que ser un enlace que empiece por https://' : maximo(v.trim(), 1000),
+      // Opcional si hay regalo: entonces la meta es su precio (lo comprueba enviar, porque depende del enlace)
+      importe: (v) => (v.trim() === '' ? undefined : validarImporte('')(v)),
+      personas: validarPersonas,
       fecha: validarFecha,
       descripcion: (v) => maximo(v.trim(), 1000),
     },
   )
   const objetivo = leerImporte(valores.importe)
+  const personas = Number(valores.personas.trim())
+  const parte =
+    !validarPersonas(valores.personas) && personas > 0 && objetivo > 0 && !validarImporte('')(valores.importe)
+      ? Math.ceil((objetivo * 100) / personas) / 100
+      : undefined
 
   const enviar = (e: React.FormEvent) => {
     e.preventDefault()
-    if (crear.isPending) return
+    if (crear.isPending || enlazar.isPending) return
     setGeneral(null)
     if (!validar()) return
+    const enlace = valores.enlace.trim()
+    const sinMeta = 'Pon cuánto queréis juntar, o el enlace del regalo.'
+    if (!enlace && !valores.importe.trim()) return marcar({ importe: sinMeta }, sinMeta)
     crear.mutate(
       {
         data: {
           nombre: valores.nombre.trim(),
-          importeObjetivo: objetivo,
+          importeObjetivo: valores.importe.trim() ? objetivo : undefined,
           descripcion: valores.descripcion.trim() || undefined,
           fechaLimite: valores.fecha || undefined,
+          personasPrevistas: valores.personas.trim() ? personas : undefined,
         },
       },
       {
-        onSuccess: (bote) => {
+        onSuccess: async (bote) => {
+          // Con enlace, el regalo se enlaza ya: el backend saca de la tienda el precio (la meta, si no se puso) y el
+          // nombre. Si falla, el bote queda creado igual y el regalo se puede enlazar desde su página.
+          if (enlace) {
+            await enlazar
+              .mutateAsync({ grupoId: bote.id!, data: { url: enlace, tienda: tiendaDesdeUrl(enlace) } })
+              .catch(() => undefined)
+          }
           queryClient.invalidateQueries({ queryKey: [`/usuarios/${usuarioId}/grupos`] })
           navigate(`/botes/${bote.id}`, { replace: true, state: { recienCreado: true } })
         },
         onError: (error) => {
           const c = erroresDeCampo(error)
-          const campos = { nombre: c.nombre, importe: c.importeObjetivo, fecha: c.fechaLimite, descripcion: c.descripcion }
+          const campos = {
+            nombre: c.nombre,
+            enlace: undefined,
+            importe: c.importeObjetivo,
+            personas: c.personasPrevistas,
+            fecha: c.fechaLimite,
+            descripcion: c.descripcion,
+          }
           if (Object.values(campos).some(Boolean)) return marcar(campos, 'Revisa los campos marcados.')
           setGeneral(mensajeGeneral(error))
         },
@@ -86,7 +117,7 @@ export const NuevoBote = () => {
       <div>
         <h1 className="font-titulo text-[2rem] leading-tight font-bold tracking-[-0.02em] sm:text-[2.5rem]">Crear bote</h1>
         <p className="mt-2 text-[1.0625rem] text-tinta-suave">
-          Pon una meta y pasa el código al grupo. El dinero no pasa por Chip In: cada uno paga por Bizum o en mano, y
+          Pon una meta, o el regalo que queréis comprar, y pasa el código al grupo. Cada uno paga por Bizum o en mano, y
           tú confirmas lo que llega.
         </p>
 
@@ -97,9 +128,33 @@ export const NuevoBote = () => {
             autoComplete="off"
             {...props('nombre')}
           />
+          <Campo
+            etiqueta="Enlace del regalo (opcional)"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder="https://www.amazon.es/…"
+            ayuda="Si es para comprar algo: la meta será su precio y lo vigilamos."
+            {...props('enlace')}
+          />
           <div className="grid gap-5 sm:grid-cols-2">
-            <Campo etiqueta="Cuánto queréis juntar" inputMode="decimal" autoComplete="off" sufijo="€" {...props('importe')} />
             <Campo
+              etiqueta={valores.enlace.trim() ? 'Cuánto queréis juntar (opcional)' : 'Cuánto queréis juntar'}
+              inputMode="decimal"
+              autoComplete="off"
+              sufijo="€"
+              ayuda={valores.enlace.trim() ? 'Vacío: el precio del regalo.' : undefined}
+              {...props('importe')}
+            />
+            <Campo
+              etiqueta="Cuántos sois (opcional)"
+              inputMode="numeric"
+              autoComplete="off"
+              ayuda={parte !== undefined ? `Tocáis a ${euros(parte)} cada uno.` : 'Para repartir el objetivo.'}
+              {...props('personas')}
+            />
+            <Campo
+              className="sm:col-span-2"
               etiqueta="Fecha límite (opcional)"
               type="date"
               min={hoyIso()}
@@ -116,7 +171,7 @@ export const NuevoBote = () => {
             <Link to="/botes" className={`${claseBoton('secundario')} sm:w-auto`}>
               Cancelar
             </Link>
-            <Boton type="submit" cargando={crear.isPending} textoCargando="Creando el bote…" className="sm:flex-1">
+            <Boton type="submit" cargando={crear.isPending || enlazar.isPending} textoCargando="Creando el bote…" className="sm:flex-1">
               Crear bote
             </Boton>
           </div>

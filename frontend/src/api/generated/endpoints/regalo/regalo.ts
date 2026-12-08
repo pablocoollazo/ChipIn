@@ -238,7 +238,7 @@ export const getPutGruposGrupoIdRegaloUrl = (grupoId: number,) => {
 }
 
 /**
- * Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Solo el creador del grupo.
+ * Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Excepción, `precioActual`: si no se envía y el enlace es nuevo, se consulta en la tienda (y también el nombre y la imagen, si no se envían); si el enlace es el mismo, se conserva el precio. Solo el creador del grupo.
  * @summary Crear o reemplazar el regalo
  */
 export const putGruposGrupoIdRegalo = async (grupoId: number,
@@ -292,7 +292,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutGruposGrupoIdRegaloMutationVariables = {grupoId: number;data: NonReadonly<RegaloDTO>}
 
     /**
- * Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Solo el creador del grupo.
+ * Lo crea si el grupo no tenía (`201`) o lo sustituye entero (`200`): los campos no enviados quedan vacíos y `moneda` vuelve a `EUR`. Excepción, `precioActual`: si no se envía y el enlace es nuevo, se consulta en la tienda (y también el nombre y la imagen, si no se envían); si el enlace es el mismo, se conserva el precio. Solo el creador del grupo.
  * @summary Crear o reemplazar el regalo
  */
 export const usePutGruposGrupoIdRegalo = <TError = ErrorType<ProblemDetail>,

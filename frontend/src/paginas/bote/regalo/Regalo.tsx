@@ -182,9 +182,25 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
           </div>
         </div>
 
-        {historial.data && historial.data.length > 0 && (
-          <div className="min-w-0">
-            <GraficaPrecios historial={historial.data} umbral={alerta && !alerta.fechaDisparo ? alerta.precioUmbral : undefined} />
+        {(r.imagenUrl || (historial.data && historial.data.length > 0)) && (
+          <div className="min-w-0 space-y-5">
+            {/* La foto del producto, tal como la da la tienda (fondo blanco casi siempre: va sobre blanco también en
+                oscuro). Si no carga, desaparece en vez de dejar un icono roto. */}
+            {r.imagenUrl && (
+              <div className="grid place-items-center rounded-xl bg-white p-4">
+                <img
+                  src={r.imagenUrl}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="max-h-56 w-auto object-contain"
+                  onError={(e) => (e.currentTarget.parentElement!.hidden = true)}
+                />
+              </div>
+            )}
+            {historial.data && historial.data.length > 0 && (
+              <GraficaPrecios historial={historial.data} umbral={alerta && !alerta.fechaDisparo ? alerta.precioUmbral : undefined} />
+            )}
           </div>
         )}
       </div>

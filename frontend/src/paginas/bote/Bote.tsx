@@ -17,6 +17,8 @@ import { GestionEstado } from './GestionEstado'
 import { Miembros } from './Miembros'
 import { NuevaAportacion } from './NuevaAportacion'
 import { Regalo } from './regalo/Regalo'
+import { leQueda } from './partes'
+import { Reparto } from './Reparto'
 import { Resumen } from './Resumen'
 import { useBote } from './useBote'
 
@@ -89,6 +91,7 @@ export const Bote = () => {
   const organizador = nombres.get(bote.creadorId)
   const plazo = bote.fechaLimite ? leerFecha(bote.fechaLimite) : null
   const recienCreado = (state as { recienCreado?: boolean } | null)?.recienCreado
+  const sugerido = leQueda(bote, listaMiembros.find((m) => m.usuarioId === usuarioId), listaAportaciones)
 
   return (
     <div className="mx-auto max-w-[100rem]">
@@ -126,6 +129,7 @@ export const Bote = () => {
       <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:gap-14 2xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] 2xl:gap-20">
         <div className="space-y-6 xl:sticky xl:top-8 xl:self-start">
           <Resumen bote={bote} aportaciones={listaAportaciones} nombres={nombres} />
+          <Reparto key={bote.personasPrevistas ?? 0} bote={bote} soyOrganizador={soyOrganizador} />
           {abierto && (
             <a href="#aportar" className={`${claseBoton('principal')} w-full xl:hidden`}>
               Apuntar mi aportación
@@ -141,7 +145,17 @@ export const Bote = () => {
             <Aviso tipo="error">No hemos podido cargar todo el bote. {mensajeGeneral(aportaciones.error ?? miembros.error)}</Aviso>
           )}
           <Aportaciones
-            formulario={abierto && <NuevaAportacion grupoId={id} organizador={soyOrganizador ? null : (organizador ?? '')} />}
+            formulario={
+              abierto && (
+                // Con otra parte sugerida (tras apuntar, o si cambia el reparto), el formulario empieza de nuevo con ella.
+                <NuevaAportacion
+                  key={sugerido ?? 'sin-parte'}
+                  grupoId={id}
+                  organizador={soyOrganizador ? null : (organizador ?? '')}
+                  sugerido={sugerido}
+                />
+              )
+            }
             grupoId={id}
             aportaciones={listaAportaciones}
             nombres={nombres}
@@ -149,7 +163,7 @@ export const Bote = () => {
             soyOrganizador={soyOrganizador}
             completado={bote.estado === 'COMPLETADO'}
           />
-          <Miembros grupoId={id} miembros={listaMiembros} aportaciones={listaAportaciones} creadorId={bote.creadorId} usuarioId={usuarioId} />
+          <Miembros bote={bote} grupoId={id} miembros={listaMiembros} aportaciones={listaAportaciones} creadorId={bote.creadorId} usuarioId={usuarioId} />
         </div>
       </div>
     </div>

@@ -35,7 +35,7 @@ const TarjetaBote = ({ bote, organizasTu }: { bote: GrupoDTO; organizasTu: boole
         className="h-[5.75rem] w-auto shrink-0"
         fondo="papel"
         radio={RADIO_MONEDA}
-        confirmadas={monedasParaNivel(total / bote.importeObjetivo, RADIO_MONEDA)}
+        confirmadas={monedasParaNivel(bote.objetivo ? total / bote.objetivo : 0, RADIO_MONEDA)}
         pendientes={[]}
       />
       <div className="min-w-0 flex-1">
@@ -44,7 +44,7 @@ const TarjetaBote = ({ bote, organizasTu }: { bote: GrupoDTO; organizasTu: boole
         </h2>
         <p className="cifra mt-1">
           <span className="text-[1.375rem] font-bold">{euros(total)}</span>{' '}
-          <span className="text-tinta-suave">de {euros(bote.importeObjetivo)}</span>
+          <span className="text-tinta-suave">{bote.objetivo ? `de ${euros(bote.objetivo)}` : 'juntados'}</span>
         </p>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.875rem] text-tinta-suave">
           <EstadoBote estado={bote.estado} />

@@ -23,10 +23,10 @@ export interface GrupoDTO {
      */
   descripcion?: string;
   /**
-     * Importe que se desea alcanzar con el grupo. Dos cifras decimales.
+     * Opcional. Importe que se desea alcanzar con el grupo, con dos cifras decimales. Sin él, la meta es el precio del regalo (ver `objetivo`).
      * @exclusiveMinimum 0
      */
-  importeObjetivo: number;
+  importeObjetivo?: number;
   /** Asignado por el servidor. Identificador del usuario creador del grupo. */
   readonly creadorId?: number;
   /** Asignado por el servidor. Código usado para unirse al grupo. */
@@ -39,4 +39,12 @@ export interface GrupoDTO {
   readonly fechaCreacion?: string;
   /** Asignado por el servidor. Suma del total que se ha recaudado hasta el momento. Solo cuentan las confirmadas. */
   readonly totalRecaudado?: number;
+  /**
+     * Opcional. Cuántas personas espera el creador que pongan dinero; la parte orientativa de cada una es importeObjetivo / personasPrevistas. No limita quién se une.
+     * @maximum 1000
+     * @exclusiveMinimum 0
+     */
+  personasPrevistas?: number;
+  /** Asignado por el servidor. La meta del grupo: `importeObjetivo` si se puso; si no, el precio actual del regalo, que va cambiando con él. Null si no hay ninguno de los dos. */
+  readonly objetivo?: number;
 }

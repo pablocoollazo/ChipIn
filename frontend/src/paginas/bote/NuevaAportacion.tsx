@@ -9,13 +9,25 @@ import { Campo } from '../../componentes/Campo'
 import { useFormulario } from '../../formularios/useFormulario'
 import { leerImporte, maximo, validarImporte } from '../../formularios/validacion'
 import { escribirComentario, FORMAS, MAXIMO_NOTA, type Forma } from './aportacion'
+import { euros } from '../../formato'
+import { importeEnCampo } from './partes'
 import { tipoError, useRefrescarBote } from './useBote'
 
 // Apuntar mi aportación (POST /grupos/{id}/aportaciones). Cada intento lleva su Idempotency-Key: si la red
 // falla y se vuelve a pulsar con los mismos datos, se reenvía la misma clave y la API devuelve la que ya
 // creó en vez de duplicarla. Con datos distintos, o después de apuntarla, la clave es nueva.
 
-export const NuevaAportacion = ({ grupoId, organizador }: { grupoId: number; organizador: string | null }) => {
+// Si hay reparto, el importe empieza con lo que le queda por poner a cada uno (su parte menos lo ya apuntado).
+
+export const NuevaAportacion = ({
+  grupoId,
+  organizador,
+  sugerido,
+}: {
+  grupoId: number
+  organizador: string | null
+  sugerido?: number
+}) => {
   const crear = usePostGruposIdAportaciones()
   const refrescar = useRefrescarBote(grupoId)
   const [forma, setForma] = useState<Forma>('Bizum')
@@ -23,7 +35,7 @@ export const NuevaAportacion = ({ grupoId, organizador }: { grupoId: number; org
   const [apuntada, setApuntada] = useState(false)
   const intento = useRef<{ clave: string; datos: string } | null>(null)
   const { valores, props, validar, marcar, anunciar, anuncio, reiniciar } = useFormulario(
-    { importe: '', nota: '' },
+    { importe: sugerido ? importeEnCampo(sugerido) : '', nota: '' },
     { importe: validarImporte('Escribe cuánto vas a poner.'), nota: (v) => maximo(v.trim(), MAXIMO_NOTA) },
   )
 
@@ -74,7 +86,14 @@ export const NuevaAportacion = ({ grupoId, organizador }: { grupoId: number; org
 
       <form onSubmit={enviar} noValidate className="mt-5 flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          <Campo etiqueta="Cuánto pones" inputMode="decimal" autoComplete="off" sufijo="€" {...props('importe')} />
+          <Campo
+            etiqueta="Cuánto pones"
+            inputMode="decimal"
+            autoComplete="off"
+            sufijo="€"
+            ayuda={sugerido === undefined ? undefined : sugerido > 0 ? `Te quedan ${euros(sugerido)} de tu parte.` : 'Ya has puesto tu parte.'}
+            {...props('importe')}
+          />
           <fieldset>
             <legend className="mb-1.5 block text-[0.9375rem] font-semibold">Cómo pagas</legend>
             <div className="grid h-13 grid-cols-2 gap-1 rounded-[10px] border-[1.5px] border-borde-campo bg-fondo p-1">

@@ -392,7 +392,7 @@ export const getPatchGruposIdUrl = (id: number,) => {
 }
 
 /**
- * Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.
+ * Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite`, `/personasPrevistas` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.
  * @summary Modificar un grupo
  */
 export const patchGruposId = async (id: number,
@@ -446,7 +446,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PatchGruposIdMutationVariables = {id: number;data: OperacionPatch[]}
 
     /**
- * Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.
+ * Solo el creador. Operaciones JSON Patch sobre `/nombre`, `/descripcion`, `/importeObjetivo`, `/fechaLimite`, `/personasPrevistas` y `/estado`. El estado solo avanza (`ABIERTO` → `CERRADO` → `COMPLETADO`), y para completarlo no puede quedar ninguna aportación pendiente ni marcada como pagada.
  * @summary Modificar un grupo
  */
 export const usePatchGruposId = <TError = ErrorType<ProblemDetail>,

@@ -36,3 +36,12 @@ export const tiendaDesdeUrl = (url: string) => {
   const base = d.split('.').slice(-2, -1)[0] ?? d
   return base.charAt(0).toUpperCase() + base.slice(1)
 }
+
+/** Un enlace http(s) que se puede abrir. */
+export const esUrl = (v: string) => {
+  try {
+    return ['http:', 'https:'].includes(new URL(v.trim()).protocol)
+  } catch {
+    return false
+  }
+}

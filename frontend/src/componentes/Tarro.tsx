@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { altoFila, capacidad, CUERPO, FONDO, INTERIOR, monedasPorFila, pasoMoneda, TAPA_ARRIBA } from './monedas'
+import { altoFila, apilar, capacidad, CUERPO, FONDO, INTERIOR, monedasPorFila, pasoMoneda, radiosProporcionales, TAPA_ARRIBA } from './monedas'
 
 // La etiqueta va arriba, sobre el hombro: las monedas se apilan por debajo y no la tapan hasta que el
 // tarro está casi lleno.
@@ -14,6 +14,11 @@ type Props = {
    * tarro, la última moneda visible dice cuántas faltan ("+3").
    */
   confirmadas: string[]
+  /**
+   * En vez de `confirmadas`: una moneda por aportación, con el área proporcional a su importe, apiladas como si
+   * cayeran. `lleno` son los euros que llenan el tarro hasta el hombro (la meta, o lo recaudado si se pasa).
+   */
+  proporcionales?: { monedas: { inicial: string; importe: number }[]; lleno: number }
   /** Iniciales de las pendientes, sobre la tapa (caben 4 con monedas normales; si hay más, "+N"). */
   pendientes: string[]
   /** Etiqueta pegada en el frontal, como la de un tarro de verdad. */
@@ -50,7 +55,7 @@ const posiciones = (cuantas: number, r: number) => {
 /** El título de la etiqueta, tan grande como quepa en ella (150 de ancho): cuanto más corto, más legible. */
 const tamanoEtiqueta = (titulo: string) => Math.min(28, 148 / (Math.max(1, titulo.length) * 0.6))
 
-export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', radio = 25, className = '' }: Props) => {
+export const Tarro = ({ confirmadas, proporcionales, pendientes, etiqueta, fondo = 'tomate', radio = 25, className = '' }: Props) => {
   const idRecorte = useId()
   const r = radio
   const monedas = visibles(confirmadas, r)
@@ -63,7 +68,7 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
   const arriba = sobreTapa.length ? Math.max(0, 2 * r + 8 - TAPA_ARRIBA) : 0
   const enPapel = fondo === 'papel'
 
-  const moneda = (x: number, y: number, inicial: string, pendiente: boolean, key: string) => (
+  const moneda = (x: number, y: number, inicial: string, pendiente: boolean, key: string, r = radio) => (
     <g key={key}>
       <circle
         cx={x}
@@ -76,14 +81,14 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
       {!pendiente && (
         <circle cx={x} cy={y} r={r * 0.76} className={enPapel ? 'fill-none stroke-superficie' : 'fill-none stroke-linea'} strokeOpacity={enPapel ? 0.45 : 1} strokeWidth="1.5" />
       )}
-      {inicial && (
+      {inicial && r >= 12 && (
       <text
         x={x}
         y={y}
         dy="0.35em"
         textAnchor="middle"
         className={`font-titulo font-bold ${pendiente ? 'fill-tinta' : enPapel ? 'fill-superficie' : 'fill-boton'}`}
-        fontSize={r * (inicial.length > 1 ? 0.68 : 0.9)}
+        fontSize={Math.min(34, r * (inicial.length > 1 ? 0.68 : 0.9))}
       >
         {inicial}
       </text>
@@ -103,11 +108,16 @@ export const Tarro = ({ confirmadas, pendientes, etiqueta, fondo = 'tomate', rad
 
       <rect x="70" y={TAPA_ARRIBA} width="180" height="28" rx="8" className="fill-tinta" />
       <path d={CUERPO} className={enPapel ? 'fill-tomate' : 'fill-superficie'} fillOpacity={enPapel ? 0.1 : 0.28} />
+      {/* El brillo del cristal, detrás de las monedas (encima parecía una raya sobre ellas); en oscuro, claro y tenue. */}
+      <path d="M62 196v150" className="stroke-superficie [stroke-opacity:0.6] dark:stroke-tinta dark:[stroke-opacity:0.12]" strokeWidth="6" strokeLinecap="round" />
       <g clipPath={`url(#${CSS.escape(idRecorte)})`}>
-        {posiciones(monedas.length, r).map(({ x, y }, i) => moneda(x, y, monedas[i], false, `c${i}`))}
+        {proporcionales
+          ? apilar(radiosProporcionales(proporcionales.monedas.map((m) => m.importe), proporcionales.lleno)).map(
+              ({ x, y, r: rm }, i) => moneda(x, y, proporcionales.monedas[i].inicial, false, `c${i}`, rm),
+            )
+          : posiciones(monedas.length, r).map(({ x, y }, i) => moneda(x, y, monedas[i], false, `c${i}`))}
       </g>
       <path d={CUERPO} className="fill-none stroke-tinta" strokeWidth="6" strokeLinejoin="round" />
-      <path d="M62 196v150" className="stroke-superficie" strokeOpacity="0.6" strokeWidth="6" strokeLinecap="round" />
 
       {etiqueta && (
         <g>

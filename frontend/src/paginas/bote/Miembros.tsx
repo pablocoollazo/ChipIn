@@ -7,7 +7,7 @@ import {
   useDeleteGruposIdMiembrosUsuarioId,
   usePatchGruposIdMiembrosUsuarioId,
 } from '../../api/generated/endpoints/grupos/grupos'
-import type { AportacionDTO, MiembroDTO } from '../../api/generated/model'
+import type { AportacionDTO, GrupoDTO, MiembroDTO } from '../../api/generated/model'
 import { Aviso } from '../../componentes/Aviso'
 import { Boton } from '../../componentes/Boton'
 import { Campo } from '../../componentes/Campo'
@@ -15,6 +15,7 @@ import { Confirmacion } from '../../componentes/Confirmacion'
 import { euros } from '../../formato'
 import { leerImporte, validarImporte } from '../../formularios/validacion'
 import { iniciales } from './aportacion'
+import { parteDe } from './partes'
 import { tipoError, useRefrescarBote } from './useBote'
 
 // Quién está en el bote y cuánto ha puesto ya cada uno (solo cuentan las confirmadas, como el total).
@@ -42,7 +43,7 @@ const EditarCuota = ({ grupoId, miembro, onFin }: { grupoId: number; miembro: Mi
 
   const enviar = (quitar: boolean) => {
     if (!quitar) {
-      const fallo = validarImporte('Escribe la cuota, o quítala.')(texto)
+      const fallo = validarImporte('Escribe cuánto le toca.')(texto)
       if (fallo) return setError(fallo)
     }
     setError(undefined)
@@ -66,8 +67,8 @@ const EditarCuota = ({ grupoId, miembro, onFin }: { grupoId: number; miembro: Mi
       className="mt-3 flex flex-col gap-3"
     >
       <Campo
-        etiqueta={`Cuota de ${miembro.nombre}`}
-        ayuda="Orientativa: lo que le toca poner. Puede aportar otra cantidad."
+        etiqueta={`Parte de ${miembro.nombre}`}
+        ayuda="Sustituye al reparto a partes iguales para esta persona."
         inputMode="decimal"
         autoComplete="off"
         sufijo="€"
@@ -78,11 +79,11 @@ const EditarCuota = ({ grupoId, miembro, onFin }: { grupoId: number; miembro: Mi
       />
       <div className="flex flex-wrap gap-2">
         <Boton type="submit" tamano="compacto" cargando={cambiar.isPending} textoCargando="Guardando…">
-          Guardar cuota
+          Guardar
         </Boton>
         {miembro.cuotaAsignada != null && (
           <Boton type="button" variante="secundario" tamano="compacto" disabled={cambiar.isPending} onClick={() => enviar(true)}>
-            Quitar cuota
+            Volver al reparto
           </Boton>
         )}
         <button type="button" onClick={onFin} className="h-11 rounded-[10px] px-4 font-semibold hover:bg-[color-mix(in_srgb,var(--tinta)_7%,transparent)]">
@@ -101,7 +102,9 @@ const FilaMiembro = ({
   esCreador,
   esYo,
   soyOrganizador,
+  parte,
 }: {
+  parte?: number
   grupoId: number
   miembro: MiembroDTO
   puesto: number
@@ -118,7 +121,6 @@ const FilaMiembro = ({
   const [error, setError] = useState<string | null>(null)
 
   const puedeQuitar = !esCreador && (esYo || soyOrganizador)
-  const cuota = miembro.cuotaAsignada
 
   const confirmarQuitar = () => {
     setError(null)
@@ -158,10 +160,10 @@ const FilaMiembro = ({
           <span className="block text-[0.875rem] text-tinta-suave">
             {esCreador ? 'Organiza · ' : ''}
             {puesto > 0 ? `Ha puesto ${euros(puesto)}` : 'Aún no ha puesto nada'}
-            {cuota != null && (
+            {parte !== undefined && (
               <>
                 {' · '}
-                <span className="cifra">Le toca {euros(cuota)}</span>
+                <span className="cifra">Le toca {euros(parte)}</span>
               </>
             )}
           </span>
@@ -172,7 +174,7 @@ const FilaMiembro = ({
         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 pl-13">
           {soyOrganizador && (
             <button type="button" className={claseAccion} onClick={() => setModo('cuota')}>
-              {cuota != null ? 'Cambiar cuota' : 'Poner cuota'}
+              Cambiar su parte
             </button>
           )}
           {puedeQuitar &&
@@ -213,12 +215,14 @@ const FilaMiembro = ({
 }
 
 export const Miembros = ({
+  bote,
   grupoId,
   miembros,
   aportaciones,
   creadorId,
   usuarioId,
 }: {
+  bote: GrupoDTO
   grupoId: number
   miembros: MiembroDTO[]
   aportaciones: AportacionDTO[]
@@ -252,6 +256,7 @@ export const Miembros = ({
             esCreador={m.usuarioId === creadorId}
             esYo={m.usuarioId === usuarioId}
             soyOrganizador={soyOrganizador}
+            parte={parteDe(bote, m)}
           />
         ))}
       </ul>
