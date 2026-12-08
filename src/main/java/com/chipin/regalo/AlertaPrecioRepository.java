@@ -19,4 +19,6 @@ public interface AlertaPrecioRepository extends JpaRepository<AlertaPrecio, Long
 
     List<AlertaPrecio> findByRegaloIdAndActivaTrueAndFechaDisparoIsNullAndPrecioUmbralGreaterThanEqual(
             Long regaloId, BigDecimal precio);
+
+    void deleteByUsuarioIdAndRegaloGrupoId(Long usuarioId, Long grupoId);
 }
