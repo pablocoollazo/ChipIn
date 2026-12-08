@@ -7,7 +7,7 @@ import { euros, fechaCorta } from '../../../formato'
 // con su valor. Si hay alerta, su umbral como línea de referencia. Al pasar el ratón (o el dedo), una guía
 // vertical y el precio de ese momento. Debajo, la misma información en tabla para quien no ve la gráfica.
 
-const ALTO = 168
+const ALTO = 200
 const M = { arriba: 14, abajo: 28, izq: 56, der: 70 }
 
 type Punto = { t: number; precio: number }

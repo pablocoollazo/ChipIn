@@ -44,7 +44,6 @@ export const CompartirCodigo = ({ codigo, nombre, abierto }: { codigo: string; n
       <p className="mt-1 font-titulo text-[2.25rem] leading-none font-extrabold tracking-[0.04em] break-all select-all">{codigo}</p>
       {abierto ? (
         <>
-          <p className="mt-3 text-[0.9375rem] text-tinta-suave">Pásalo al grupo: con el enlace entran directos.</p>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <Boton variante="secundario" tamano="compacto" onClick={() => copiar(codigo, 'codigo')}>
               {hecho === 'codigo' ? 'Copiado' : 'Copiar código'}
@@ -60,7 +59,7 @@ export const CompartirCodigo = ({ codigo, nombre, abierto }: { codigo: string; n
           </p>
         </>
       ) : (
-        <p className="mt-3 text-[0.9375rem] text-tinta-suave">El bote ya no está abierto: nadie más puede unirse.</p>
+        <p className="mt-3 text-[0.9375rem] text-tinta-suave">Ya no se puede unir nadie más.</p>
       )}
     </section>
   )

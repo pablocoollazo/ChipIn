@@ -9,10 +9,11 @@ import { euros } from '../../../formato'
 import { useFormulario } from '../../../formularios/useFormulario'
 import { leerImporte, maximo, validarImporte } from '../../../formularios/validacion'
 import { useRefrescarBote } from '../useBote'
-import { dominio } from './dominio'
+import { nombreDesdeUrl, tiendaDesdeUrl } from './dominio'
 
 // Enlazar o cambiar el regalo (PUT /grupos/{id}/regalo, solo quien organiza). PUT sustituye el regalo entero:
-// al cambiarlo se reenvían la tienda y la imagen que ya tenía para no perderlas.
+// al cambiarlo se reenvían la imagen y la moneda que ya tenía. Sin nombre escrito, se saca del enlace (el título que
+// Amazon pone en la URL), para no enseñar la tienda como si fuera el regalo.
 
 const esUrl = (v: string) => {
   try {
@@ -47,15 +48,16 @@ export const FormRegalo = ({ grupoId, actual, alTerminar }: { grupoId: number; a
     setGeneral(null)
     if (!validar()) return
     const url = valores.url.trim()
+    const mismaUrl = actual?.url === url
     guardar.mutate(
       {
         grupoId,
         data: {
           url,
-          nombre: valores.nombre.trim() || undefined,
+          nombre: valores.nombre.trim() || nombreDesdeUrl(url),
           precioActual: valores.precio.trim() ? leerImporte(valores.precio) : undefined,
-          tienda: actual?.tienda ?? dominio(url),
-          imagenUrl: actual?.imagenUrl,
+          tienda: (mismaUrl && actual?.tienda) || tiendaDesdeUrl(url),
+          imagenUrl: mismaUrl ? actual?.imagenUrl : undefined,
           moneda: actual?.moneda,
         },
       },
@@ -76,16 +78,15 @@ export const FormRegalo = ({ grupoId, actual, alTerminar }: { grupoId: number; a
 
   return (
     <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
-      <Campo etiqueta="Enlace del regalo" type="url" inputMode="url" autoComplete="off" placeholder="https://" {...props('url')} />
-      <Campo etiqueta="Qué es (opcional)" autoComplete="off" ayuda="Por ejemplo: Auriculares inalámbricos." {...props('nombre')} />
+      <Campo etiqueta="Enlace del producto" type="url" inputMode="url" autoComplete="off" placeholder="https://www.amazon.es/…" {...props('url')} />
       <Campo
-        etiqueta="Precio de hoy (opcional)"
-        inputMode="decimal"
+        etiqueta="Nombre (opcional)"
         autoComplete="off"
-        sufijo="€"
-        ayuda="A partir de aquí, Chip In lo revisa cada mañana."
-        {...props('precio')}
+        placeholder={nombreDesdeUrl(valores.url.trim())}
+        ayuda="Si lo dejas vacío, lo sacamos del enlace."
+        {...props('nombre')}
       />
+      <Campo etiqueta="Precio ahora (opcional)" inputMode="decimal" autoComplete="off" sufijo="€" {...props('precio')} />
       {general && <Aviso tipo="error">{general}</Aviso>}
       <div className="flex flex-wrap gap-2">
         <Boton type="submit" tamano="compacto" cargando={guardar.isPending} textoCargando="Guardando…">

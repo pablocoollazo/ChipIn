@@ -89,6 +89,12 @@
 }
 
 @layer base {
+  /* Todo va en rem: en pantallas anchas la letra (y con ella todo) crece un poco, de 16 px a 1440 hasta 20 px a 2400,
+     para no dejar una app diminuta en medio de un monitor grande. */
+  html {
+    font-size: clamp(100%, 0.417vw + 0.625rem, 125%);
+  }
+
   body {
     @apply bg-fondo font-sans text-tinta antialiased;
   }

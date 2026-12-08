@@ -19,7 +19,10 @@ import { useRefrescarBote } from '../useBote'
 // Mi alerta de precio (una por regalo y persona; la API responde 409 a la segunda). Chip In no manda avisos:
 // la alerta salta en la página, y así se dice. Cambiar el umbral la rearma (PUT con activa: true).
 
-export const MiAlerta = ({ grupoId, alerta, precioActual }: { grupoId: number; alerta?: AlertaPrecioDTO; precioActual?: number }) => {
+const claseEnlaceSuave =
+  'text-[0.9375rem] font-semibold text-tinta-suave underline decoration-linea underline-offset-4 hover:text-tinta hover:decoration-tinta'
+
+export const MiAlerta = ({ grupoId, alerta }: { grupoId: number; alerta?: AlertaPrecioDTO }) => {
   const crear = usePostGruposGrupoIdRegaloAlertasPrecio()
   const cambiar = usePutGruposGrupoIdRegaloAlertasPrecioAlertaId()
   const borrar = useDeleteGruposGrupoIdRegaloAlertasPrecioAlertaId()
@@ -78,51 +81,48 @@ export const MiAlerta = ({ grupoId, alerta, precioActual }: { grupoId: number; a
   const formulario = (
     <form onSubmit={guardar} noValidate className="flex flex-wrap items-start gap-2">
       <Campo etiqueta="Avísame si baja de" inputMode="decimal" autoComplete="off" sufijo="€" className="w-40" {...props('umbral')} />
-      <Boton type="submit" tamano="compacto" className="mt-[1.85rem]" cargando={crear.isPending || cambiar.isPending} textoCargando="Guardando…">
-        {alerta ? 'Guardar' : 'Crear alerta'}
+      <Boton type="submit" variante="secundario" tamano="compacto" className="mt-[1.85rem]" cargando={crear.isPending || cambiar.isPending} textoCargando="Guardando…">
+        {alerta ? 'Guardar' : 'Avisarme'}
       </Boton>
       {alerta && (
-        <Boton type="button" variante="secundario" tamano="compacto" className="mt-[1.85rem]" onClick={() => setEditando(false)}>
+        <button type="button" className="mt-[1.85rem] h-11 rounded-[10px] px-3 font-semibold hover:bg-[color-mix(in_srgb,var(--tinta)_7%,transparent)]" onClick={() => setEditando(false)}>
           Cancelar
-        </Boton>
+        </button>
       )}
     </form>
   )
 
+  const enlaces = (
+    <span className="flex gap-4">
+      <button type="button" className={claseEnlaceSuave} onClick={() => setEditando(true)}>
+        Cambiar
+      </button>
+      <button type="button" className={claseEnlaceSuave} onClick={quitar} disabled={borrar.isPending}>
+        {borrar.isPending ? 'Quitando…' : 'Quitar'}
+      </button>
+    </span>
+  )
+
   return (
-    <div className="border-t border-linea pt-4">
-      <h3 className="text-[0.9375rem] font-semibold">Mi alerta de precio</h3>
-      {!alerta ? (
-        <>
-          <p className="mt-1 mb-3 text-[0.9375rem] text-tinta-suave">Si baja de lo que digas, te lo marcamos aquí.</p>
-          {formulario}
-        </>
-      ) : editando ? (
-        <div className="mt-3">{formulario}</div>
+    <div>
+      {!alerta || editando ? (
+        formulario
+      ) : alerta.fechaDisparo ? (
+        <div className="rounded-[10px] border-[1.5px] border-mostaza bg-[color-mix(in_srgb,var(--mostaza)_22%,var(--superficie))] px-4 py-3">
+          <p>
+            <strong className="font-semibold">¡Ha bajado!</strong> Ya está por debajo de tus{' '}
+            <span className="cifra font-semibold">{euros(alerta.precioUmbral)}</span>
+            <span className="text-tinta-suave"> · {fechaCorta(new Date(alerta.fechaDisparo))}</span>
+          </p>
+          <div className="mt-2">{enlaces}</div>
+        </div>
       ) : (
-        <>
-          {alerta.fechaDisparo ? (
-            <div className="mt-2">
-              <Aviso tipo="info" titulo="¡Ha bajado!">
-                Tu alerta de {euros(alerta.precioUmbral)} saltó el {fechaCorta(new Date(alerta.fechaDisparo))}
-                {precioActual !== undefined && `; ahora está a ${euros(precioActual)}`}.
-              </Aviso>
-            </div>
-          ) : (
-            <p className="mt-1">
-              {alerta.activa === false ? 'Pausada: ' : 'Te lo marcamos aquí si baja de '}
-              <span className="cifra font-semibold">{euros(alerta.precioUmbral)}</span>.
-            </p>
-          )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Boton variante="secundario" tamano="compacto" onClick={() => setEditando(true)}>
-              {alerta.fechaDisparo ? 'Poner otro precio' : 'Cambiar precio'}
-            </Boton>
-            <Boton variante="secundario" tamano="compacto" onClick={quitar} cargando={borrar.isPending} textoCargando="Borrando…">
-              Borrar alerta
-            </Boton>
-          </div>
-        </>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <p>
+            Te avisamos si baja de <span className="cifra font-semibold">{euros(alerta.precioUmbral)}</span>
+          </p>
+          {enlaces}
+        </div>
       )}
       {error && (
         <div className="mt-3">

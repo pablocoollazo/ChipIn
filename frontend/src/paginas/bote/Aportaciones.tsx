@@ -286,10 +286,10 @@ export const Aportaciones = (props: Props) => {
             Por confirmar{porConfirmar.length > 0 && <span className="text-tinta-suave"> · {porConfirmar.length}</span>}
           </h2>
           {porConfirmar.length === 0 ? (
-            <p className="mt-2 text-tinta-suave">Nada por confirmar. Cuando alguien marque su aportación como pagada, aparecerá aquí.</p>
+            <p className="mt-2 text-tinta-suave">Nada por ahora.</p>
           ) : (
             <>
-              <p className="mt-1.5 text-[0.9375rem] text-tinta-suave">Confírmalas cuando te llegue el dinero: entonces cuentan en el bote.</p>
+              <p className="mt-1.5 text-[0.9375rem] text-tinta-suave">Confírmalas cuando te llegue el dinero.</p>
               {porConfirmar.length > 1 && (
                 <div className="mt-3">
                   {confirmandoTodas ? (

@@ -217,7 +217,7 @@ export const Cuenta = () => {
   const datos = usuario.data
 
   return (
-    <div className="mx-auto max-w-[40rem] lg:mx-0">
+    <div className="mx-auto max-w-[40rem] lg:mx-0 2xl:max-w-[84rem]">
       <Link to="/botes" className={`${claseEnlace} text-[0.9375rem]`}>
         Mis botes
       </Link>
@@ -236,10 +236,12 @@ export const Cuenta = () => {
       )}
       {!datos && !usuario.isError && <p className="mt-6 text-tinta-suave">Cargando…</p>}
       {datos && (
-        <div className="mt-8 space-y-6">
+        <div className="mt-8 grid items-start gap-6 2xl:grid-cols-2">
           <Datos usuario={datos} />
           <Contrasena usuario={datos} />
-          <BorrarCuenta usuario={datos} />
+          <div className="2xl:col-span-2 2xl:max-w-[calc(50%-0.75rem)]">
+            <BorrarCuenta usuario={datos} />
+          </div>
         </div>
       )}
     </div>

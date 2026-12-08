@@ -29,7 +29,7 @@ export const Resumen = ({
   return (
     <section aria-labelledby="titulo-recaudado" className="flex flex-col items-center text-center xl:items-start xl:text-left">
       <Tarro
-        className="h-[clamp(13rem,34vh,22rem)] w-auto"
+        className="h-[clamp(13rem,40vh,26rem)] w-auto"
         fondo="papel"
         radio={RADIO}
         confirmadas={monedas}

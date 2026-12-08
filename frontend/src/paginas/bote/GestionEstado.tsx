@@ -75,13 +75,13 @@ export const GestionEstado = ({ bote, sinResolver }: { bote: GrupoDTO; sinResolv
   }
 
   return (
-    <section aria-labelledby="titulo-estado" className="rounded-2xl border border-linea bg-superficie p-5">
-      <h2 id="titulo-estado" className="text-[0.9375rem] font-semibold text-tinta-suave">
-        Estado del bote
+    <section aria-labelledby="titulo-estado" className={paso || error ? '' : 'hidden'}>
+      {/* El estado ya se ve arriba, en la etiqueta del bote: aquí solo el paso siguiente (para el lector, también el actual). */}
+      <h2 id="titulo-estado" className="sr-only">
+        Estado del bote: {AHORA[estado]}
       </h2>
-      <p className="mt-1">{AHORA[estado]}</p>
       {paso && (
-        <div className="mt-4">
+        <div>
           {bloqueado && (
             <p id="por-que-no" className="mb-3 text-[0.9375rem] text-tinta-suave">
               Para completarlo, antes confirma o rechaza{' '}
@@ -106,7 +106,7 @@ export const GestionEstado = ({ bote, sinResolver }: { bote: GrupoDTO; sinResolv
               disabled={bloqueado}
               aria-describedby={bloqueado ? 'por-que-no' : undefined}
               onClick={() => setConfirmando(true)}
-              className="disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full disabled:cursor-not-allowed disabled:opacity-50"
             >
               {paso.boton}
             </Boton>

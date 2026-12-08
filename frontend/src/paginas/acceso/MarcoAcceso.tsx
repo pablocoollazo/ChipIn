@@ -4,7 +4,7 @@ import { Tarro } from '../../componentes/Tarro'
 
 // Marco común de /entrar y /registro.
 // Escritorio: formulario y panel tomate a partes iguales; el panel lleva un bote de ejemplo (o la invitación)
-// en una sola columna centrada en vertical: texto arriba, tarro grande debajo.
+// en una sola columna centrada en los dos ejes: texto arriba, tarro debajo, tan ancho como la columna.
 // Móvil: el formulario manda; arriba, una franja tomate con la marca y un tarro pequeño sobre el título.
 // En el DOM el formulario va primero (el h1 antes que el h2 del panel); el panel se coloca a la izquierda con order.
 
@@ -20,9 +20,9 @@ const useColorBarra = () => {
   }, [])
 }
 
-/** El código, lo más grande posible sin salirse del panel (mide la mitad de la ventana menos el margen). */
+/** El código, lo más grande posible sin salirse de la columna del panel (34rem, o la mitad de la ventana menos el margen). */
 const tamanoCodigo = (codigo: string): CSSProperties => ({
-  fontSize: `min(4.5rem, calc((50vw - 7rem) / ${(codigo.length * 0.72).toFixed(2)}))`,
+  fontSize: `min(5rem, calc(min(50vw - 7rem, 34rem) / ${(codigo.length * 0.72).toFixed(2)}))`,
 })
 
 const Panel = ({ invitacion }: { invitacion: string | null }) => (
@@ -32,10 +32,10 @@ const Panel = ({ invitacion }: { invitacion: string | null }) => (
   >
     {/* La marca va en el flujo y no encima: así nunca choca con el bloque, por baja que sea la ventana. */}
     <Marca className="shrink-0" />
-    {/* Una sola columna centrada en vertical: el texto arriba y el tarro debajo, que es el protagonista.
-        El tarro crece con el alto de la ventana (lo que deja libre el texto) sin pasar de 38rem. */}
-    <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-8 py-6">
-      <div className="max-w-[23rem]">
+    {/* Una sola columna centrada en el panel: el texto arriba y el tarro debajo, que es el protagonista.
+        El tarro ocupa el ancho de la columna (34rem como mucho) y solo se encoge si la ventana es baja. */}
+    <div className="mx-auto flex min-h-0 w-full max-w-[34rem] flex-1 flex-col items-center justify-center gap-8 py-6 text-center">
+      <div>
         {invitacion ? (
           <>
             <h2 className="text-[1.625rem] leading-tight font-semibold">Te han invitado a un bote</h2>
@@ -47,22 +47,19 @@ const Panel = ({ invitacion }: { invitacion: string | null }) => (
         ) : (
           <>
             {/* En HTML y no dentro del dibujo: tiene que leerse desde el fondo del aula. */}
-            <p className="mb-3 inline-block rounded-full border-[1.5px] border-tinta px-3 py-0.5 text-[0.875rem] font-semibold tracking-[0.14em] uppercase">
-              Ejemplo
-            </p>
-            <h2 className="text-[1.625rem] leading-tight font-semibold">Así se llena un bote</h2>
+            <h2 className="text-[1.75rem] leading-tight font-semibold">Así se llena un bote</h2>
             <p className="cifra mt-2 leading-none font-extrabold tracking-[-0.03em] whitespace-nowrap">
-              <span className="text-[4rem]">74 €</span>
-              <span className="ml-2.5 text-[2rem] font-semibold tracking-[-0.02em]">de 120 €</span>
+              <span className="text-[clamp(4rem,5vw,5.5rem)]">74 €</span>
+              <span className="ml-2.5 text-[clamp(2rem,2.4vw,2.75rem)] font-semibold tracking-[-0.02em]">de 120 €</span>
             </p>
-            <p className="mt-5 text-[1.0625rem]">
+            <p className="mx-auto mt-5 max-w-[26rem] text-[1.125rem]">
               Cada uno pone su parte y quien organiza la confirma. Las monedas de la tapa aún esperan.
             </p>
           </>
         )}
       </div>
       <Tarro
-        className="h-[clamp(9rem,calc(100dvh-26rem),38rem)] w-auto shrink-0"
+        className="h-auto max-h-[max(9rem,calc(100dvh-25rem))] w-full min-h-0 shrink"
         // 14 monedas llegan a algo más de la mitad del tarro, como 74 € de 120 €.
         confirmadas={invitacion ? [] : ['A', 'J', 'P', 'S', 'L', 'C', 'R', 'E', 'N', 'T', 'B', 'I', 'V', 'O']}
         pendientes={invitacion ? [] : ['M', 'D']}

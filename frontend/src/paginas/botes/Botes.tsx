@@ -57,7 +57,7 @@ const TarjetaBote = ({ bote, organizasTu }: { bote: GrupoDTO; organizasTu: boole
 }
 
 const Esqueleto = () => (
-  <ul aria-hidden="true" className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+  <ul aria-hidden="true" className="grid gap-4 sm:grid-cols-[repeat(auto-fill,minmax(22rem,1fr))]">
     {[0, 1, 2].map((i) => (
       <li key={i} className="flex items-center gap-4 rounded-2xl border border-linea bg-superficie p-4">
         <Tarro className="h-[5.75rem] w-auto shrink-0 opacity-40" fondo="papel" confirmadas={[]} pendientes={[]} />
@@ -105,7 +105,7 @@ export const Botes = () => {
   const total = botes.data?.pages[0]?.page.totalElements ?? 0
 
   return (
-    <div className="mx-auto max-w-[76rem]">
+    <div className="mx-auto max-w-[100rem]">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h1 className="font-titulo text-[2rem] leading-tight font-bold tracking-[-0.02em] sm:text-[2.5rem]">Mis botes</h1>
         {total > 0 && <p className="text-tinta-suave">{total === 1 ? '1 bote' : `${total} botes`}</p>}
@@ -139,7 +139,7 @@ export const Botes = () => {
           <SinBotes />
         ) : (
           <>
-            <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+            <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fill,minmax(22rem,1fr))]">
               {lista.map((bote) => (
                 <li key={bote.id}>
                   <TarjetaBote bote={bote} organizasTu={bote.creadorId === usuarioId} />

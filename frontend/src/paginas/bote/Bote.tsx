@@ -91,7 +91,7 @@ export const Bote = () => {
   const recienCreado = (state as { recienCreado?: boolean } | null)?.recienCreado
 
   return (
-    <div className="mx-auto max-w-[78rem]">
+    <div className="mx-auto max-w-[100rem]">
       <Link to="/botes" className={`${claseEnlace} text-[0.9375rem]`}>
         Mis botes
       </Link>
@@ -121,20 +121,22 @@ export const Bote = () => {
         </div>
       )}
 
-      <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:gap-12 2xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] 2xl:gap-16">
-        <div className="space-y-6">
+      {/* Izquierda, el bote en sí: tarro, cifra, código y estado. Derecha, lo que se hace con él: el regalo, apuntar y
+          confirmar aportaciones, y quién está. En móvil, una columna en ese orden. */}
+      <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:gap-14 2xl:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] 2xl:gap-20">
+        <div className="space-y-6 xl:sticky xl:top-8 xl:self-start">
           <Resumen bote={bote} aportaciones={listaAportaciones} nombres={nombres} />
           {abierto && (
             <a href="#aportar" className={`${claseBoton('principal')} w-full xl:hidden`}>
               Apuntar mi aportación
             </a>
           )}
-          <Regalo bote={bote} soyOrganizador={soyOrganizador} />
           {bote.codigoInvitacion && <CompartirCodigo codigo={bote.codigoInvitacion} nombre={bote.nombre} abierto={abierto} />}
           {soyOrganizador && <GestionEstado bote={bote} sinResolver={listaAportaciones.filter(sinResolver).length} />}
         </div>
 
         <div className="@container min-w-0 space-y-10">
+          <Regalo bote={bote} soyOrganizador={soyOrganizador} />
           {(aportaciones.isError || miembros.isError) && (
             <Aviso tipo="error">No hemos podido cargar todo el bote. {mensajeGeneral(aportaciones.error ?? miembros.error)}</Aviso>
           )}

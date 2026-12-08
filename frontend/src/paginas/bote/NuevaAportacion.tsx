@@ -68,8 +68,8 @@ export const NuevaAportacion = ({ grupoId, organizador }: { grupoId: number; org
       </h2>
       <p className="mt-1.5 text-[0.9375rem] text-tinta-suave">
         {organizador === null
-          ? 'Lo organizas tú: apúntala, márcala como pagada cuando pongas el dinero y confírmala.'
-          : `Apúntala aquí y paga a ${organizador || 'quien organiza'} por Bizum o en mano. Después, márcala como pagada para que la confirme.`}
+          ? 'Lo organizas tú: luego la confirmas.'
+          : `Paga a ${organizador || 'quien organiza'} por Bizum o en mano y márcala como pagada.`}
       </p>
 
       <form onSubmit={enviar} noValidate className="mt-5 flex flex-col gap-4">

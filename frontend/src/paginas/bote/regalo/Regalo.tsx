@@ -16,13 +16,20 @@ import { Confirmacion } from '../../../componentes/Confirmacion'
 import { euros, fechaCorta } from '../../../formato'
 import { claseEnlace } from '../../acceso/MarcoAcceso'
 import { useRefrescarBote } from '../useBote'
-import { dominio } from './dominio'
+import { nombreDesdeUrl, tiendaDesdeUrl } from './dominio'
 import { FormRegalo } from './FormRegalo'
 import { GraficaPrecios } from './GraficaPrecios'
 import { MiAlerta } from './MiAlerta'
 
-// El regalo del bote (opcional): enlace, precio de hoy, cómo ha ido el precio y mi alerta. Lo enlaza y lo cambia
-// quien organiza; los demás lo ven si existe. El precio lo revisa el backend cada mañana (proveedor simulado o kwery).
+// El regalo del bote (opcional). Se lee en este orden: qué es, cuánto cuesta y si llega con el bote; al lado, cómo ha
+// ido el precio; debajo, mi alerta. Lo enlaza y lo cambia quien organiza (enlaces discretos arriba a la derecha); los
+// demás lo ven si existe. El precio lo revisa el backend cada mañana (proveedor simulado o kwery).
+
+/** Un nombre guardado que es solo la tienda ("amazon.es") no sirve como nombre del regalo. */
+const pareceDominio = (t?: string) => !t || /^[\w-]+(\.[\w-]+)+$/.test(t.trim())
+
+const claseEnlaceSuave =
+  'text-[0.9375rem] font-semibold text-tinta-suave underline decoration-linea underline-offset-4 hover:text-tinta hover:decoration-tinta'
 
 export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizador: boolean }) => {
   const grupoId = bote.id!
@@ -41,11 +48,14 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
   if (regalo.isPending) return null
   if (noHay && (!soyOrganizador || completado)) return null
 
-  const marco = (contenido: React.ReactNode) => (
-    <section aria-labelledby="titulo-regalo" className="rounded-2xl border border-linea bg-superficie p-5">
-      <h2 id="titulo-regalo" className="text-[0.9375rem] font-semibold text-tinta-suave">
-        El regalo
-      </h2>
+  const marco = (contenido: React.ReactNode, acciones?: React.ReactNode) => (
+    <section aria-labelledby="titulo-regalo" className="@container rounded-2xl border border-linea bg-superficie p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="titulo-regalo" className="font-titulo text-[1.5rem] leading-tight font-bold">
+          El regalo
+        </h2>
+        {acciones}
+      </div>
       {contenido}
     </section>
   )
@@ -55,16 +65,16 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
   if (noHay) {
     return marco(
       editando ? (
-        <div className="mt-3">
+        <div className="mt-4 max-w-[32rem]">
           <FormRegalo grupoId={grupoId} alTerminar={() => setEditando(false)} />
         </div>
       ) : (
-        <>
-          <p className="mt-1">¿Es para comprar algo? Enlázalo y seguiremos su precio para saber cuándo conviene.</p>
-          <Boton variante="secundario" tamano="compacto" className="mt-3" onClick={() => setEditando(true)}>
-            Enlazar un regalo
+        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <p className="text-tinta-suave">Enlaza lo que vais a comprar y vigilamos su precio.</p>
+          <Boton variante="secundario" tamano="compacto" onClick={() => setEditando(true)}>
+            Enlazar regalo
           </Boton>
-        </>
+        </div>
       ),
     )
   }
@@ -72,98 +82,113 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
   const r = regalo.data!
   const total = bote.totalRecaudado ?? 0
   const alerta = alertas.data?.[0]
+  const nombre = (!pareceDominio(r.nombre) && r.nombre) || nombreDesdeUrl(r.url) || 'Ver el producto'
+  const tienda = tiendaDesdeUrl(r.url)
 
   if (editando) {
     return marco(
-      <div className="mt-3">
+      <div className="mt-4 max-w-[32rem]">
         <FormRegalo grupoId={grupoId} actual={r} alTerminar={() => setEditando(false)} />
       </div>,
     )
   }
 
+  const acciones = soyOrganizador && !completado && !quitando && (
+    <div className="flex gap-4">
+      <button type="button" className={claseEnlaceSuave} onClick={() => setEditando(true)}>
+        Cambiar
+      </button>
+      <button type="button" className={claseEnlaceSuave} onClick={() => setQuitando(true)}>
+        Quitar
+      </button>
+    </div>
+  )
+
   return marco(
     <>
-      <p className="mt-1 font-titulo text-[1.25rem] leading-snug font-bold [overflow-wrap:anywhere]">{r.nombre || dominio(r.url)}</p>
-      <a href={r.url} target="_blank" rel="noopener noreferrer" className={`${claseEnlace} text-[0.9375rem]`}>
-        Verlo en {r.tienda || dominio(r.url)}
-        <span className="sr-only"> (se abre en otra pestaña)</span>
-      </a>
-
-      {r.precioActual !== undefined ? (
-        <>
-          <p className="mt-4 flex flex-wrap items-baseline gap-x-2">
-            <span className="cifra text-[2rem] leading-none font-extrabold tracking-[-0.02em]">{euros(r.precioActual)}</span>
-            {r.fechaUltimaActualizacion && (
-              <span className="text-[0.875rem] text-tinta-suave">precio del {fechaCorta(new Date(r.fechaUltimaActualizacion))}</span>
-            )}
-          </p>
-          <p className="mt-1.5 text-[0.9375rem]">
-            {total >= r.precioActual ? (
-              'Con lo que hay en el bote ya llega para comprarlo.'
-            ) : (
-              <>
-                Faltan <span className="cifra font-semibold">{euros(r.precioActual - total)}</span> en el bote para comprarlo hoy.
-              </>
-            )}
-          </p>
-          {historial.data && (
-            <div className="mt-5">
-              <GraficaPrecios historial={historial.data} umbral={alerta && !alerta.fechaDisparo ? alerta.precioUmbral : undefined} />
-            </div>
-          )}
-        </>
-      ) : (
-        <p className="mt-3 text-[0.9375rem] text-tinta-suave">Aún sin precio: Chip In lo revisa cada mañana.</p>
-      )}
-
-      <div className="mt-5">
-        <MiAlerta key={alerta?.id ?? 'nueva'} grupoId={grupoId} alerta={alerta} precioActual={r.precioActual} />
-      </div>
-
-      {soyOrganizador && !completado && (
-        <div className="mt-5 border-t border-linea pt-4">
-          {quitando ? (
-            <Confirmacion
-              pregunta="¿Quitar el regalo?"
-              textoSi="Sí, quitarlo"
-              textoCargando="Quitando…"
-              cargando={quitar.isPending}
-              onNo={() => setQuitando(false)}
-              onSi={() =>
-                quitar.mutate(
-                  { grupoId },
-                  {
-                    onSuccess: () => {
-                      setQuitando(false)
-                      refrescar()
-                    },
-                    onError: (e) => {
-                      setQuitando(false)
-                      setError(mensajeGeneral(e))
-                    },
+      {quitando && (
+        <div className="mt-4">
+          <Confirmacion
+            pregunta="¿Quitar el regalo?"
+            textoSi="Sí, quitarlo"
+            textoCargando="Quitando…"
+            cargando={quitar.isPending}
+            onNo={() => setQuitando(false)}
+            onSi={() =>
+              quitar.mutate(
+                { grupoId },
+                {
+                  onSuccess: () => {
+                    setQuitando(false)
+                    refrescar()
                   },
-                )
-              }
-            >
-              Se borra también su historial de precios y las alertas de todo el grupo.
-            </Confirmacion>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Boton variante="secundario" tamano="compacto" onClick={() => setEditando(true)}>
-                Cambiar regalo
-              </Boton>
-              <Boton variante="secundario" tamano="compacto" onClick={() => setQuitando(true)}>
-                Quitar regalo
-              </Boton>
-            </div>
-          )}
-          {error && (
-            <div className="mt-3">
-              <Aviso tipo="error">{error}</Aviso>
-            </div>
-          )}
+                  onError: (e) => {
+                    setQuitando(false)
+                    setError(mensajeGeneral(e))
+                  },
+                },
+              )
+            }
+          >
+            Se borra su historial de precios y las alertas.
+          </Confirmacion>
         </div>
       )}
+      {error && (
+        <div className="mt-3">
+          <Aviso tipo="error">{error}</Aviso>
+        </div>
+      )}
+
+      <div className="mt-3 grid gap-6 @min-[38rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @min-[38rem]:gap-8">
+        <div className="min-w-0">
+          <a
+            href={r.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group block rounded-md focus-visible:outline-[2.5px] focus-visible:outline-offset-4 focus-visible:outline-tinta"
+          >
+            <span className="line-clamp-3 font-titulo text-[1.25rem] leading-snug font-bold [overflow-wrap:anywhere] group-hover:underline group-hover:decoration-tomate group-hover:decoration-2 group-hover:underline-offset-4">
+              {nombre}
+            </span>
+            <span className={`${claseEnlace} mt-1 inline-block text-[0.9375rem]`}>
+              Ver en {tienda}
+              <span className="sr-only"> (se abre en otra pestaña)</span>
+            </span>
+          </a>
+
+          {r.precioActual !== undefined ? (
+            <>
+              <p className="mt-5 cifra text-[2.5rem] leading-none font-extrabold tracking-[-0.02em]">{euros(r.precioActual)}</p>
+              {r.fechaUltimaActualizacion && (
+                <p className="mt-1 text-[0.875rem] text-tinta-suave">Precio del {fechaCorta(new Date(r.fechaUltimaActualizacion))}</p>
+              )}
+              <p className="mt-3 inline-flex rounded-full bg-fondo px-3 py-1 text-[0.9375rem] font-semibold">
+                {total >= r.precioActual ? (
+                  'Ya llega con lo del bote'
+                ) : (
+                  <span>
+                    Faltan <span className="cifra">{euros(r.precioActual - total)}</span> para comprarlo
+                  </span>
+                )}
+              </p>
+            </>
+          ) : (
+            <p className="mt-4 text-tinta-suave">Aún sin precio: lo miramos cada mañana.</p>
+          )}
+
+          <div className="mt-6">
+            <MiAlerta key={alerta?.id ?? 'nueva'} grupoId={grupoId} alerta={alerta} />
+          </div>
+        </div>
+
+        {historial.data && historial.data.length > 0 && (
+          <div className="min-w-0">
+            <GraficaPrecios historial={historial.data} umbral={alerta && !alerta.fechaDisparo ? alerta.precioUmbral : undefined} />
+          </div>
+        )}
+      </div>
     </>,
+    acciones,
   )
 }
