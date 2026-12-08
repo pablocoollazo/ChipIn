@@ -130,7 +130,7 @@ Content-Type: application/json
   "metodo": "MANUAL"
 }
 
-### Pago automático, aún no disponible (400)
+### Pago con tarjeta (201, con urlPago; abrirla para pagar con 4242 4242 4242 4242). Sin STRIPE_SECRET_KEY, 503
 POST http://localhost:8080/grupos/1/aportaciones
 Authorization: {{tokenJane}}
 Idempotency-Key: http-jane-2

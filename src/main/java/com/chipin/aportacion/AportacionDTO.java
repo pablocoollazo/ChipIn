@@ -30,7 +30,8 @@ public record AportacionDTO(
         @NotNull @Positive @Digits(integer = 8, fraction = 2)
         BigDecimal importe,
 
-        @Schema(description = "Método empleado (Manual) para realizar el pago.", example = "MANUAL")
+        @Schema(description = "Método de pago: MANUAL (Bizum o efectivo, lo confirma el creador) o " +
+                "AUTOMATICO (tarjeta con Stripe, se confirma sola al pagar).", example = "MANUAL")
         @NotNull
         MetodoPago metodo,
 
@@ -55,10 +56,20 @@ public record AportacionDTO(
         @Schema(description = "Asignado por el servidor. Fecha en la que el creador confirma la aportación. " +
                 "Si se rechaza o no se ha confirmado, tiene null.")
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-        Instant fechaConfirmacion) {
+        Instant fechaConfirmacion,
+        @Schema(description = "Asignado por el servidor. Solo al crear una aportación con tarjeta (AUTOMATICO): " +
+                "página de Stripe a la que hay que redirigir para pagar. En el resto de casos, null.",
+                example = "https://checkout.stripe.com/c/pay/cs_test_a1b2c3")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        String urlPago) {
 
     // Metodo para convertir un objeto Aportacion a AportacionDTO
     public static AportacionDTO from(Aportacion aportacion) {
+        return from(aportacion, null);
+    }
+
+    // urlPago solo se pasa al crear una aportación con tarjeta
+    public static AportacionDTO from(Aportacion aportacion, String urlPago) {
         return new AportacionDTO(
                 aportacion.getId(),
                 aportacion.getGrupo().getId(),
@@ -69,7 +80,8 @@ public record AportacionDTO(
                 aportacion.getEstado(),
                 aportacion.getFechaCreacion(),
                 aportacion.getFechaMarcadoPagado(),
-                aportacion.getFechaConfirmacion()
+                aportacion.getFechaConfirmacion(),
+                urlPago
         );
     }
 }

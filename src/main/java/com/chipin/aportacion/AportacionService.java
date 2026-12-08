@@ -1,6 +1,9 @@
 package com.chipin.aportacion;
 
 import com.chipin.auth.SinPermisoException;
+import com.chipin.pago.PagoNoDisponibleException;
+import com.chipin.pago.PasarelaPago;
+import com.chipin.pago.SesionPago;
 import com.chipin.grupo.EstadoGrupo;
 import com.chipin.grupo.Grupo;
 import com.chipin.grupo.GrupoNoAbiertoException;
@@ -13,6 +16,7 @@ import com.chipin.usuario.Usuario;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import com.chipin.usuario.UsuarioRepository;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -42,29 +46,28 @@ public class AportacionService {
     private final GrupoService grupoService;
     private final UsuarioRepository usuarioRepository;
     private final JsonMapper jsonMapper;
+    private final PasarelaPago pasarelaPago;
 
     @Autowired
     public AportacionService(AportacionRepository aportacionRepository,
                              GrupoService grupoService,
                              UsuarioRepository usuarioRepository,
-                             JsonMapper jsonMapper) {
+                             JsonMapper jsonMapper,
+                             PasarelaPago pasarelaPago) {
         this.aportacionRepository = aportacionRepository;
         this.grupoService = grupoService;
         this.usuarioRepository = usuarioRepository;
         this.jsonMapper = jsonMapper;
+        this.pasarelaPago = pasarelaPago;
     }
 
-    // Crear una aportación, que de momento solo podrá ser manual
+    // Crear una aportación. Si es con tarjeta (AUTOMATICO), se crea también su página de pago en Stripe
     @Transactional(rollbackFor = Exception.class)
     public ResultadoCrear create(Long grupoId, AportacionDTO dto, String claveIdempotencia, Long usuarioActual)
-            throws GrupoNoEncontradoException, SinPermisoException, MetodoPagoNoSoportadoException,
-            ClaveIdempotenciaEnUsoException, GrupoNoAbiertoException, UsuarioNoEncontradoException {
+            throws GrupoNoEncontradoException, SinPermisoException, ClaveIdempotenciaEnUsoException,
+            GrupoNoAbiertoException, UsuarioNoEncontradoException, PagoNoDisponibleException {
         // 404 si el grupo no existe, 403 si no es miembro qn hace la petición
         Grupo grupo = grupoService.buscarComoMiembro(grupoId, usuarioActual);
-
-        if(dto.metodo() != MetodoPago.MANUAL) {
-            throw new MetodoPagoNoSoportadoException(dto.metodo());
-        }
 
         // Buscamos si existe una aportación con la misma clave de idempotencia para que no se duplique
         Optional<Aportacion> existente = aportacionRepository.findByClaveIdempotencia(claveIdempotencia);
@@ -76,7 +79,7 @@ public class AportacionService {
                 throw new ClaveIdempotenciaEnUsoException(claveIdempotencia);
             }
             // Si coinciden, se devuelve la existente (es creada ahora? -> false)
-            return new ResultadoCrear(AportacionDTO.from(aportacion), false);
+            return new ResultadoCrear(AportacionDTO.from(aportacion, urlPagoPendiente(aportacion)), false);
         }
 
         // Como se tiene que crear la aportación, se comprueba que el grupo acepte aportaciones
@@ -94,7 +97,26 @@ public class AportacionService {
         aportacion.setMetodo(dto.metodo());
         aportacion.setComentario(dto.comentario());
         aportacion.setClaveIdempotencia(claveIdempotencia);
-        return new ResultadoCrear(AportacionDTO.from(aportacionRepository.save(aportacion)), true);
+        Aportacion guardada = aportacionRepository.save(aportacion);
+
+        // La página de pago se crea después de guardarla porque Stripe necesita su id. Si Stripe falla, el
+        // rollback la borra y se puede reintentar con la misma clave
+        String urlPago = null;
+        if(guardada.getMetodo() == MetodoPago.AUTOMATICO) {
+            SesionPago sesion = pasarelaPago.crearSesion(guardada);
+            guardada.setReferenciaExterna(sesion.id());
+            urlPago = sesion.url();
+        }
+        return new ResultadoCrear(AportacionDTO.from(guardada, urlPago), true);
+    }
+
+    // Si se reintenta crear un pago con tarjeta que aún no se ha pagado, se devuelve otra vez su página de pago
+    private @Nullable String urlPagoPendiente(Aportacion aportacion) throws PagoNoDisponibleException {
+        if(aportacion.getMetodo() != MetodoPago.AUTOMATICO || aportacion.getEstado() != EstadoAportacion.PENDIENTE
+                || aportacion.getReferenciaExterna() == null) {
+            return null;
+        }
+        return pasarelaPago.urlSesion(aportacion.getReferenciaExterna());
     }
 
     // Aportaciones de un grupo, paginadas. Las pueden ver todos sus miembros
@@ -122,7 +144,8 @@ public class AportacionService {
     @Transactional(rollbackFor = Exception.class)
     public AportacionDTO patch(Long grupoId, Long aportacionId, List<OperacionPatch> operaciones, Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException, AportacionNoEncontradaException,
-            PatchInvalidoException, GrupoCompletadoException, TransicionAportacionNoValidaException {
+            PatchInvalidoException, GrupoCompletadoException, TransicionAportacionNoValidaException,
+            AportacionConTarjetaException {
         // Comprobamos que sea miembro del grupo y buscamos la aportación concreta en el grupo
         Grupo grupo = grupoService.buscarComoMiembro(grupoId, usuarioActual);
         Aportacion aportacion = aportacionRepository.findByIdAndGrupoId(aportacionId, grupoId)
@@ -157,6 +180,11 @@ public class AportacionService {
         EstadoAportacion estadoActual = aportacion.getEstado();
         if(nuevoEstado == estadoActual) {
             return AportacionDTO.from(aportacion);
+        }
+
+        // Las de tarjeta no se marcan ni se confirman a mano: su estado solo lo cambia el webhook de Stripe
+        if(aportacion.getMetodo() == MetodoPago.AUTOMATICO) {
+            throw new AportacionConTarjetaException(aportacionId);
         }
 
         // Comprobamos que si se marca como pagada, solo fuese quien la aporta
