@@ -8,6 +8,7 @@ import com.chipin.auth.SinPermisoException;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
 import com.chipin.patch.TipoOperacionPatch;
+import com.chipin.regalo.AlertaPrecioRepository;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import com.chipin.usuario.UsuarioRepository;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,9 @@ class GrupoServiceTest {
 
     @Autowired
     private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private AlertaPrecioRepository alertaPrecioRepository;
 
     private static GrupoDTO datos(String nombre) {
         return new GrupoDTO(null, nombre, "Entre todos", new BigDecimal("50.00"), null, null, null,
@@ -336,6 +340,16 @@ class GrupoServiceTest {
         // Con deleteByUsuarioId se la sacaba de todos sus grupos
         assertFalse(esMiembro(otro.id(), JANE));
         assertTrue(esMiembro(GRUPO, JANE));
+    }
+
+    @Test
+    void deleteMiembroBorraSusAlertasDePrecioDeEseGrupo() throws Exception {
+        // regalos.sql: Jane tiene una alerta en el regalo 1, que es el del grupo 1
+        assertTrue(alertaPrecioRepository.existsByRegaloIdAndUsuarioId(1L, JANE));
+
+        grupoService.deleteMiembro(GRUPO, JANE, JANE);
+
+        assertFalse(alertaPrecioRepository.existsByRegaloIdAndUsuarioId(1L, JANE));
     }
 
     @Test

@@ -169,6 +169,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Cada usuario ve y gestiona **solo las suyas**: el `GET` de la colección devuelve las del usuario del token (`200 []` si no tiene) y tocar la de otro da `403`. Para crearla hay que ser miembro del grupo.
   - **Una por usuario y regalo** (`UNIQUE (regalo_id, usuario_id)`): un segundo `POST` → `409`; para cambiarla se usa `PUT`. Se comprueba antes de insertar para devolver un `409` propio en vez del error de la base de datos.
   - Una alerta de otro regalo da `404` aunque exista: se busca por id **y** regalo (`findByIdAndRegaloId`).
+  - **Al salir o ser expulsado** del grupo se borran sus alertas de ese regalo (`deleteByUsuarioIdAndRegaloGrupoId`), igual que al borrar el usuario: fuera del grupo no podría verlas ni borrarlas, seguirían disparándose sin que nadie las viera y, si volviera a unirse, la antigua le impediría crear otra.
   - `usuarioId`, `regaloId`, fechas e `id` son de solo lectura en el DTO: el usuario sale siempre del token.
   - `activa` es opcional y por defecto `true`. El `PUT` sustituye umbral y `activa`, y reinicia `fecha_disparo` a `null`: reconfigurarla significa que el aviso anterior ya no vale y puede volver a dispararse.
   - **Cuándo salta** (se rellena `fecha_disparo`; no hay notificaciones, el usuario lo ve en el `GET` de sus alertas y queda en el log): si está activa, no había saltado ya y el precio es **menor o igual** que el umbral. Se comprueba en dos momentos:

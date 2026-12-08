@@ -1,39 +1,40 @@
 package com.chipin.grupo;
 
+import com.chipin.aportacion.AportacionRepository;
+import com.chipin.aportacion.EstadoAportacion;
+import com.chipin.aportacion.TotalRecaudado;
 import com.chipin.auth.SinPermisoException;
 import com.chipin.patch.JsonPatch;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
+import com.chipin.regalo.AlertaPrecioRepository;
+import com.chipin.regalo.PrecioRegalo;
+import com.chipin.regalo.Regalo;
+import com.chipin.regalo.RegaloRepository;
 import com.chipin.usuario.Usuario;
 import com.chipin.usuario.UsuarioNoEncontradoException;
 import com.chipin.usuario.UsuarioRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
-import tools.jackson.databind.JsonNode;
-import com.chipin.aportacion.AportacionRepository;
-import com.chipin.aportacion.EstadoAportacion;
-import com.chipin.aportacion.TotalRecaudado;
-import com.chipin.regalo.PrecioRegalo;
-import com.chipin.regalo.Regalo;
-import com.chipin.regalo.RegaloRepository;
-import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.HashSet;
-import java.util.Map;
-import java.math.BigDecimal;
 
 @Service
 @NullMarked
@@ -54,16 +55,19 @@ public class GrupoService {
     private final Validator validator;
     private final AportacionRepository aportacionRepository;
     private final RegaloRepository regaloRepository;
+    private final AlertaPrecioRepository alertaPrecioRepository;
 
     // Constructor del servicio
     @Autowired
-    public GrupoService(GrupoRepository grupoRepository,
-                        MiembroGrupoRepository miembroGrupoRepository,
-                        UsuarioRepository usuarioRepository,
-                        JsonMapper jsonMapper,
-                        Validator validator,
-                        AportacionRepository aportacionRepository,
-                        RegaloRepository regaloRepository) {
+    public GrupoService(
+            GrupoRepository grupoRepository,
+            MiembroGrupoRepository miembroGrupoRepository,
+            UsuarioRepository usuarioRepository,
+            JsonMapper jsonMapper,
+            Validator validator,
+            AportacionRepository aportacionRepository,
+            RegaloRepository regaloRepository,
+            AlertaPrecioRepository alertaPrecioRepository) {
         this.grupoRepository = grupoRepository;
         this.miembroGrupoRepository = miembroGrupoRepository;
         this.usuarioRepository = usuarioRepository;
@@ -71,14 +75,19 @@ public class GrupoService {
         this.validator = validator;
         this.aportacionRepository = aportacionRepository;
         this.regaloRepository = regaloRepository;
+        this.alertaPrecioRepository = alertaPrecioRepository;
     }
 
-    // Precio del regalo del grupo, para su objetivo cuando no tiene importeObjetivo (si lo tiene, no hace falta buscarlo)
+    // Precio del regalo del grupo, para su objetivo cuando no tiene importeObjetivo (si lo tiene, no hace falta
+    // buscarlo)
     private @Nullable BigDecimal precioRegalo(Grupo grupo) {
         if (grupo.getImporteObjetivo() != null) {
             return null;
         }
-        return regaloRepository.findByGrupoId(grupo.getId()).map(Regalo::getPrecioActual).orElse(null);
+        return regaloRepository
+                .findByGrupoId(grupo.getId())
+                .map(Regalo::getPrecioActual)
+                .orElse(null);
     }
 
     // Buscamos un usuario por el id
@@ -101,7 +110,7 @@ public class GrupoService {
 
     // Función que comprueba si el usuario que hace la petición es miembro o no
     private void comprobarMiembro(Long grupoId, Long usuarioActual) throws SinPermisoException {
-        if(!miembroGrupoRepository.existsById(new MiembroGrupoId(grupoId, usuarioActual))) {
+        if (!miembroGrupoRepository.existsById(new MiembroGrupoId(grupoId, usuarioActual))) {
             throw new SinPermisoException("No eres miembro de este grupo");
         }
     }
@@ -114,7 +123,8 @@ public class GrupoService {
             // Lanzamos una excepción con todos los errores encontrados en la cuota
             throw new PatchInvalidoException(errores.stream()
                     .map(error -> error.getPropertyPath() + ": " + error.getMessage())
-                    .sorted().collect(Collectors.joining("; ")));
+                    .sorted()
+                    .collect(Collectors.joining("; ")));
         }
     }
 
@@ -158,8 +168,7 @@ public class GrupoService {
     @Transactional(readOnly = true)
     public GrupoDTO get(Long grupoId, Long usuarioActual) throws GrupoNoEncontradoException, SinPermisoException {
         // Comprobamos que el grupo exista
-        Grupo grupo = grupoRepository.findById(grupoId)
-                .orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
+        Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
 
         // Comprobamos que sea miembro del grupo para que pueda verlo
         comprobarMiembro(grupoId, usuarioActual);
@@ -192,17 +201,18 @@ public class GrupoService {
     // Función con la lógica para unirse a un grupo
     @Transactional(rollbackFor = Exception.class)
     public MiembroDTO join(String codigoInvitacion, Long usuarioId)
-            throws CodigoInvitacionNoValidoException, GrupoNoAbiertoException,
-            YaEsMiembroException, UsuarioNoEncontradoException {
-        Grupo grupo = grupoRepository.findByCodigoInvitacion(codigoInvitacion)
+            throws CodigoInvitacionNoValidoException, GrupoNoAbiertoException, YaEsMiembroException,
+                    UsuarioNoEncontradoException {
+        Grupo grupo = grupoRepository
+                .findByCodigoInvitacion(codigoInvitacion)
                 .orElseThrow(() -> new CodigoInvitacionNoValidoException(codigoInvitacion));
 
-        if(grupo.getEstado() != EstadoGrupo.ABIERTO) {
+        if (grupo.getEstado() != EstadoGrupo.ABIERTO) {
             throw new GrupoNoAbiertoException(grupo.getId());
         }
 
         MiembroGrupoId miembroGrupoId = new MiembroGrupoId(grupo.getId(), usuarioId);
-        if(miembroGrupoRepository.existsById(miembroGrupoId)) {
+        if (miembroGrupoRepository.existsById(miembroGrupoId)) {
             throw new YaEsMiembroException(grupo.getId(), usuarioId);
         }
 
@@ -217,66 +227,71 @@ public class GrupoService {
     public List<MiembroDTO> getMiembros(Long grupoId, Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException {
         // Comprobamos que el grupo exista
-        if(!grupoRepository.existsById(grupoId)) {
+        if (!grupoRepository.existsById(grupoId)) {
             throw new GrupoNoEncontradoException(grupoId);
         }
 
         // Ahora comprobamos que el usuario sea miembro del grupo
         comprobarMiembro(grupoId, usuarioActual);
 
-        return miembroGrupoRepository.findByGrupoId(grupoId).stream().map(MiembroDTO::from).toList();
+        return miembroGrupoRepository.findByGrupoId(grupoId).stream()
+                .map(MiembroDTO::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public MiembroDTO getMiembro(Long grupoId, Long usuarioId, Long usuarioActual)
             throws GrupoNoEncontradoException, MiembroNoEncontradoException, SinPermisoException {
         // Comprobamos que exista el grupo
-        if(!grupoRepository.existsById(grupoId)) {
+        if (!grupoRepository.existsById(grupoId)) {
             throw new GrupoNoEncontradoException(grupoId);
         }
 
         // Comprobamos que sea miembro
         comprobarMiembro(grupoId, usuarioActual);
 
-        return miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId)).map(MiembroDTO::from)
+        return miembroGrupoRepository
+                .findById(new MiembroGrupoId(grupoId, usuarioId))
+                .map(MiembroDTO::from)
                 .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
     }
 
     // Función que nos permite obtener los grupos de un usuario
     @Transactional(readOnly = true)
     public Page<GrupoDTO> getGruposDeUsuario(Long usuarioId, Long usuarioActual, Pageable pageable)
-        throws SinPermisoException, UsuarioNoEncontradoException {
-        if(!usuarioRepository.existsById(usuarioId)) {
+            throws SinPermisoException, UsuarioNoEncontradoException {
+        if (!usuarioRepository.existsById(usuarioId)) {
             throw new UsuarioNoEncontradoException(usuarioId);
         }
-        if(!usuarioId.equals(usuarioActual)) {
+        if (!usuarioId.equals(usuarioActual)) {
             throw new SinPermisoException("Solo puedes ver tus grupos!");
         }
 
         // Una sola consulta con los totales de todos los grupos de la página, en vez de una por grupo (N+1)
         Page<Grupo> grupos = grupoRepository.findGruposDeMiembro(usuarioId, pageable);
-        if(grupos.isEmpty()) {
+        if (grupos.isEmpty()) {
             return grupos.map(grupo -> GrupoDTO.from(grupo, BigDecimal.ZERO, null));
         }
 
-        Map<Long, BigDecimal> totales = aportacionRepository
-                .sumarConfirmadasPorGrupo(grupos.map(Grupo::getId).getContent())
-                .stream()
-                .collect(Collectors.toMap(TotalRecaudado::grupoId, TotalRecaudado::total));
+        Map<Long, BigDecimal> totales =
+                aportacionRepository
+                        .sumarConfirmadasPorGrupo(grupos.map(Grupo::getId).getContent())
+                        .stream()
+                        .collect(Collectors.toMap(TotalRecaudado::grupoId, TotalRecaudado::total));
         // Igual con el precio de los regalos, para el objetivo de los grupos que no tienen importe
         Map<Long, BigDecimal> precios = regaloRepository
                 .preciosPorGrupo(grupos.map(Grupo::getId).getContent())
                 .stream()
                 .collect(Collectors.toMap(PrecioRegalo::grupoId, PrecioRegalo::precio));
         // Los grupos sin aportaciones confirmadas no salen en la consulta: su total es 0
-        return grupos.map(grupo -> GrupoDTO.from(
-                grupo, totales.getOrDefault(grupo.getId(), BigDecimal.ZERO), precios.get(grupo.getId())));
+        return grupos.map(grupo ->
+                GrupoDTO.from(grupo, totales.getOrDefault(grupo.getId(), BigDecimal.ZERO), precios.get(grupo.getId())));
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteMiembro(Long grupoId, Long usuarioId, Long usuarioActualId)
             throws GrupoNoEncontradoException, SinPermisoException, MiembroNoEncontradoException,
-            CreadorNoPuedeSalirException, MiembroConAportacionesException {
+                    CreadorNoPuedeSalirException, MiembroConAportacionesException {
         // Buscamos primero que el grupo exista
         Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
 
@@ -285,13 +300,13 @@ public class GrupoService {
 
         // Comprobamos ahora que el usuario a eliminar sea del grupo
         MiembroGrupoId miembroGrupoId = new MiembroGrupoId(grupoId, usuarioId);
-        if(!miembroGrupoRepository.existsById(miembroGrupoId)) {
+        if (!miembroGrupoRepository.existsById(miembroGrupoId)) {
             throw new MiembroNoEncontradoException(grupoId, usuarioId);
         }
 
         // Si el usuario actual (que ejecuta) no es el objetivo a eliminar o no es creador, no puede
         Long creadorId = grupo.getCreador().getId();
-        if(!usuarioId.equals(usuarioActualId) && !usuarioActualId.equals(creadorId)) {
+        if (!usuarioId.equals(usuarioActualId) && !usuarioActualId.equals(creadorId)) {
             throw new SinPermisoException("Solo el miembro mismo o el creador pueden eliminar participantes.");
         }
 
@@ -301,17 +316,19 @@ public class GrupoService {
         }
 
         // Si ha hecho aportaciones no puede salir: su dinero forma parte del bote
-        if(aportacionRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioId)) {
+        if (aportacionRepository.existsByGrupoIdAndUsuarioId(grupoId, usuarioId)) {
             throw new MiembroConAportacionesException(grupoId, usuarioId);
         }
 
+        alertaPrecioRepository.deleteByUsuarioIdAndRegaloGrupoId(usuarioId, grupoId);
         miembroGrupoRepository.deleteById(miembroGrupoId);
     }
 
     // Función que nos permite asignarle o quitarle la cuota a un miembro
     @Transactional(rollbackFor = Exception.class)
     public MiembroDTO patchMiembro(Long grupoId, Long usuarioId, List<OperacionPatch> operaciones, Long usuarioActual)
-        throws GrupoNoEncontradoException, SinPermisoException, MiembroNoEncontradoException, PatchInvalidoException {
+            throws GrupoNoEncontradoException, SinPermisoException, MiembroNoEncontradoException,
+                    PatchInvalidoException {
         // Comprobamos que el grupo exista
         Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
 
@@ -319,22 +336,23 @@ public class GrupoService {
         comprobarMiembro(grupoId, usuarioActual);
 
         // Comprobamos que a quien se le asigna esté en el grupo
-        MiembroGrupo miembroGrupo = miembroGrupoRepository.findById(new MiembroGrupoId(grupoId, usuarioId))
+        MiembroGrupo miembroGrupo = miembroGrupoRepository
+                .findById(new MiembroGrupoId(grupoId, usuarioId))
                 .orElseThrow(() -> new MiembroNoEncontradoException(grupoId, usuarioId));
 
         // Comprobamos qu sea el creador quien ejecuta
-        if(!usuarioActual.equals(grupo.getCreador().getId())) {
+        if (!usuarioActual.equals(grupo.getCreador().getId())) {
             throw new SinPermisoException("Solo el creador del grupo puede modificar las cuotas.");
         }
 
         // Comprobamos ahora que el patch vaya a un campo de la whitelist
-        for(OperacionPatch op : operaciones) {
-            if(op.path() == null) {
+        for (OperacionPatch op : operaciones) {
+            if (op.path() == null) {
                 throw new PatchInvalidoException("Falta la ruta (path).");
             }
-            if(!CAMPOS_MODIFICABLES_MIEMBRO.contains(op.path())) {
-                throw new PatchInvalidoException("No se puede modificar " + op.path() +
-                        ". Es modificable /cuotaAsignada.");
+            if (!CAMPOS_MODIFICABLES_MIEMBRO.contains(op.path())) {
+                throw new PatchInvalidoException(
+                        "No se puede modificar " + op.path() + ". Es modificable /cuotaAsignada.");
             }
         }
 
@@ -343,9 +361,9 @@ public class GrupoService {
         MiembroDTO resultado;
         try {
             resultado = jsonMapper.treeToValue(JsonPatch.aplicar(operaciones, documento), MiembroDTO.class);
-        } catch(JacksonException e) {
-            throw new PatchInvalidoException("El resultado del patch no es un miembro válido: "
-                    + e.getOriginalMessage());
+        } catch (JacksonException e) {
+            throw new PatchInvalidoException(
+                    "El resultado del patch no es un miembro válido: " + e.getOriginalMessage());
         }
 
         // Validamos la cuota
@@ -361,28 +379,30 @@ public class GrupoService {
         return MiembroDTO.from(miembroGrupoRepository.save(miembroGrupo));
     }
 
-    // Patch de un grupo. Se pueden modificar: nombre, descripcion, importeObjetivo, fechaLimite, estado, personasPrevistas
+    // Patch de un grupo. Se pueden modificar: nombre, descripcion, importeObjetivo, fechaLimite, estado,
+    // personasPrevistas
     @Transactional(rollbackFor = Exception.class)
     public GrupoDTO patchGrupo(Long grupoId, List<OperacionPatch> operaciones, Long usuarioActual)
             throws GrupoNoEncontradoException, PatchInvalidoException, SinPermisoException,
-            TransicionEstadoNoValidaException, AportacionesSinResolverException {
+                    TransicionEstadoNoValidaException, AportacionesSinResolverException {
         // Recuperamos el grupo
         Grupo grupo = grupoRepository.findById(grupoId).orElseThrow(() -> new GrupoNoEncontradoException(grupoId));
 
         // Comprobamos que quien ejecuta la modificación es miembro y creador del grupo
         comprobarMiembro(grupoId, usuarioActual);
-        if(!grupo.getCreador().getId().equals(usuarioActual)) {
+        if (!grupo.getCreador().getId().equals(usuarioActual)) {
             throw new SinPermisoException("Solo el creador del grupo puede modificarlo.");
         }
 
         // Comprobamos ahora que el patch vaya a un campo de la whitelist
-        for(OperacionPatch op : operaciones) {
-            if(op.path() == null) {
+        for (OperacionPatch op : operaciones) {
+            if (op.path() == null) {
                 throw new PatchInvalidoException("Falta la ruta (path).");
             }
-            if(!CAMPOS_MODIFICABLES_GRUPO.contains(op.path())) {
-                throw new PatchInvalidoException("No se puede modificar " + op.path() +
-                        ". Son modificables /nombre, /descripcion, /importeObjetivo, /fechaLimite, /estado, /personasPrevistas.");
+            if (!CAMPOS_MODIFICABLES_GRUPO.contains(op.path())) {
+                throw new PatchInvalidoException("No se puede modificar " + op.path()
+                        + ". Son modificables /nombre, /descripcion, /importeObjetivo, /fechaLimite, /estado,"
+                        + " /personasPrevistas.");
             }
         }
 
@@ -397,24 +417,24 @@ public class GrupoService {
             // El estado del grupo es un atributo que está en READ_ONLY, por lo que no va en el POST
             // Esto causa que se tenga que modificar específicamente, ya que treeToValue lo ignora
             JsonNode nodoEstado = parcheado.get("estado");
-            if(nodoEstado == null || nodoEstado.isNull()) {
+            if (nodoEstado == null || nodoEstado.isNull()) {
                 throw new PatchInvalidoException("El estado del grupo no puede ser nulo.");
             }
             nuevoEstado = jsonMapper.treeToValue(nodoEstado, EstadoGrupo.class);
         } catch (JacksonException e) {
-            throw new PatchInvalidoException("El resultado del patch no es un grupo válido: "
-                    + e.getOriginalMessage());
+            throw new PatchInvalidoException("El resultado del patch no es un grupo válido: " + e.getOriginalMessage());
         }
 
         // Validamos el grupo resultante antes de guardarlo
         validarGrupo(resultado, operaciones);
 
-        if(grupo.getEstado() != nuevoEstado && !grupo.getEstado().puedePasarA(nuevoEstado)) {
+        if (grupo.getEstado() != nuevoEstado && !grupo.getEstado().puedePasarA(nuevoEstado)) {
             throw new TransicionEstadoNoValidaException(grupo.getId(), grupo.getEstado(), nuevoEstado);
         }
 
         // COMPLETADO es final: si quedaran aportaciones pendientes o marcadas como pagadas, ya no se podrían resolver
-        if(grupo.getEstado() != nuevoEstado && nuevoEstado == EstadoGrupo.COMPLETADO
+        if (grupo.getEstado() != nuevoEstado
+                && nuevoEstado == EstadoGrupo.COMPLETADO
                 && aportacionRepository.existsByGrupoIdAndEstadoIn(grupoId, EstadoAportacion.SIN_RESOLVER)) {
             throw new AportacionesSinResolverException(grupoId);
         }

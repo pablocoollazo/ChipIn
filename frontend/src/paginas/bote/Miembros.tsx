@@ -201,7 +201,9 @@ const FilaMiembro = ({
             onSi={confirmarQuitar}
             onNo={() => setModo('nada')}
           >
-            {esYo ? 'Para volver necesitarás el código otra vez.' : 'Podrá volver a unirse si tiene el código y el bote sigue abierto.'}
+            {esYo
+              ? 'Se borrarán tus alertas de precio. Para volver necesitarás el código.'
+              : 'Se borrarán sus alertas de precio. Podrá volver a unirse si tiene el código y el bote sigue abierto.'}
           </Confirmacion>
         </div>
       )}
