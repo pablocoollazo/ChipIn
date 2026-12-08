@@ -176,7 +176,7 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
               </p>
               {/* Si se puso una meta al crear el bote, manda ella y no el precio del regalo. Quien organiza puede
                   quitarla (PATCH remove /importeObjetivo) y entonces la meta pasa a ser el precio del regalo */}
-              {soyOrganizador && !completado && bote.importeObjetivo !== undefined && bote.importeObjetivo !== r.precioActual && (
+              {soyOrganizador && !completado && bote.importeObjetivo != null && bote.importeObjetivo !== r.precioActual && (
                 <p className="mt-3 text-[0.9375rem] text-tinta-suave">
                   La meta del bote es <span className="cifra">{euros(bote.importeObjetivo)}</span>, no el precio del regalo.{' '}
                   <button
