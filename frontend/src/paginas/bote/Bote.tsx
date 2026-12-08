@@ -1,4 +1,5 @@
-import { Link, useLocation, useParams } from 'react-router'
+import { useEffect } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/cliente'
 import { mensajeGeneral } from '../../api/errores'
 import { useUsuarioId } from '../../auth/sesion'
@@ -10,7 +11,7 @@ import { Tarro } from '../../componentes/Tarro'
 import { useTitulo } from '../../componentes/useTitulo'
 import { fechaCorta, hoy, leerFecha } from '../../formato'
 import { claseEnlace } from '../acceso/MarcoAcceso'
-import { nombresPorId, sinResolver } from './aportacion'
+import { esperandoTarjeta, nombresPorId, sinResolver } from './aportacion'
 import { Aportaciones } from './Aportaciones'
 import { CompartirCodigo } from './CompartirCodigo'
 import { GestionEstado } from './GestionEstado'
@@ -20,7 +21,7 @@ import { Regalo } from './regalo/Regalo'
 import { leQueda } from './partes'
 import { Reparto } from './Reparto'
 import { Resumen } from './Resumen'
-import { useBote } from './useBote'
+import { useBote, useRefrescarBote } from './useBote'
 
 // /botes/:id, la pantalla principal. Escritorio (desde 1280) en dos columnas (PRODUCT.md): a la izquierda el tarro, la
 // cifra, el código y el estado; a la derecha apuntar, confirmar, la lista de aportaciones y los miembros.
@@ -47,6 +48,18 @@ export const Bote = () => {
   const { grupo, miembros, aportaciones } = useBote(id)
   const bote = grupo.data
   useTitulo(bote?.nombre ?? 'Bote')
+
+  // Al volver de pagar con tarjeta, Stripe trae aquí con ?pago=ok (o ?pago=cancelado). La confirmación llega aparte
+  // (Stripe avisa al backend con el webhook), así que se recarga el bote cada 2 s hasta que aparece, como mucho 30 s
+  const pago = useSearchParams()[0].get('pago')
+  const refrescar = useRefrescarBote(id)
+  const esperandoMiPago = (aportaciones.data?.content ?? []).some((a) => a.usuarioId === usuarioId && esperandoTarjeta(a))
+  useEffect(() => {
+    if (pago !== 'ok' || !esperandoMiPago) return
+    let veces = 0
+    const intervalo = setInterval(() => (++veces > 15 ? clearInterval(intervalo) : refrescar()), 2000)
+    return () => clearInterval(intervalo)
+  }, [pago, esperandoMiPago, refrescar])
 
   if (!Number.isInteger(id) || (grupo.error instanceof ApiError && grupo.error.status === 404)) {
     return <NoDisponible titulo="Este bote no existe" texto="Puede que lo hayan borrado o que el enlace esté mal copiado." />
@@ -116,6 +129,20 @@ export const Bote = () => {
         {bote.descripcion && <p className="mt-4 max-w-[60ch] text-[1.0625rem] whitespace-pre-line">{bote.descripcion}</p>}
       </header>
 
+      {pago === 'ok' && (
+        <div className="mt-6 max-w-[40rem]">
+          <Aviso tipo="info" titulo={esperandoMiPago ? 'Pago hecho.' : 'Pago confirmado.'}>
+            {esperandoMiPago ? 'En unos segundos aparecerá confirmado en el bote.' : 'Tu aportación con tarjeta ya está en el bote.'}
+          </Aviso>
+        </div>
+      )}
+      {pago === 'cancelado' && (
+        <div className="mt-6 max-w-[40rem]">
+          <Aviso tipo="info" titulo="Has cancelado el pago.">
+            La aportación se quedará sin pagar hasta que caduque (30 minutos) y entonces se rechazará sola.
+          </Aviso>
+        </div>
+      )}
       {recienCreado && (
         <div className="mt-6 max-w-[40rem]">
           <Aviso tipo="info" titulo="Bote creado.">

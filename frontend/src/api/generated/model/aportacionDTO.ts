@@ -20,7 +20,7 @@ export interface AportacionDTO {
      * @exclusiveMinimum 0
      */
   importe: number;
-  /** Método empleado (Manual) para realizar el pago. */
+  /** Método de pago: MANUAL (Bizum o efectivo, lo confirma el creador) o AUTOMATICO (tarjeta con Stripe, se confirma sola al pagar). */
   metodo: AportacionDTOMetodo;
   /**
      * Anotación opcional que puede añadir el usuario que hace la aportación.
@@ -36,4 +36,6 @@ export interface AportacionDTO {
   readonly fechaMarcadoPagado?: string;
   /** Asignado por el servidor. Fecha en la que el creador confirma la aportación. Si se rechaza o no se ha confirmado, tiene null. */
   readonly fechaConfirmacion?: string;
+  /** Asignado por el servidor. Solo al crear una aportación con tarjeta (AUTOMATICO): página de Stripe a la que hay que redirigir para pagar. En el resto de casos, null. */
+  readonly urlPago?: string;
 }

@@ -28,6 +28,7 @@ export * from './pagedModelUsuarioDTO';
 export * from './pageMetadata';
 export * from './postGruposIdAportacionesHeaders';
 export * from './postRefreshTokensHeaders';
+export * from './postWebhooksStripeHeaders';
 export * from './problemDetail';
 export * from './problemDetailProperties';
 export * from './regaloDTO';

@@ -8,7 +8,7 @@ import { Aviso } from '../../componentes/Aviso'
 import { Boton } from '../../componentes/Boton'
 import { Confirmacion } from '../../componentes/Confirmacion'
 import { euros, fechaCorta } from '../../formato'
-import { ESTADOS_APORTACION, leerComentario } from './aportacion'
+import { esperandoTarjeta, ESTADOS_APORTACION, leerComentario } from './aportacion'
 import { tipoError, useRefrescarBote } from './useBote'
 
 // Las aportaciones del bote. Quien aporta marca la suya como pagada (PENDIENTE → MARCADA_PAGADA); quien
@@ -117,6 +117,8 @@ const Acciones = ({
   setRechazando: (id: number | null) => void
 }) => {
   if (props.completado) return null
+  // Las de tarjeta no tienen botones: Stripe la confirma al pagarse o la rechaza si caduca
+  if (esperandoTarjeta(a)) return <span className="text-[0.875rem] text-tinta-suave">Esperando el pago con tarjeta</span>
   const ocupada = cambio.enCurso === a.id
   if (a.estado === 'PENDIENTE' && a.usuarioId === props.usuarioId) {
     return (
@@ -230,7 +232,7 @@ export const Aportaciones = (props: Props) => {
   const [confirmandoTodas, setConfirmandoTodas] = useState(false)
 
   const porConfirmar = aportaciones.filter((a) => a.estado === 'MARCADA_PAGADA')
-  const mias = aportaciones.filter((a) => a.usuarioId === usuarioId && a.estado === 'PENDIENTE')
+  const mias = aportaciones.filter((a) => a.usuarioId === usuarioId && a.estado === 'PENDIENTE' && !esperandoTarjeta(a))
   const quien = (a: AportacionDTO) => (a.usuarioId === usuarioId ? 'Tú' : nombres.get(a.usuarioId) || 'Alguien que ya no está')
 
   const celdas = (a: AportacionDTO, acciones: boolean): ReactNode[] => {

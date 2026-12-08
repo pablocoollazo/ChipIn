@@ -19,6 +19,9 @@ import { tipoError, useRefrescarBote } from './useBote'
 
 // Si hay reparto, el importe empieza con lo que le queda por poner a cada uno (su parte menos lo ya apuntado).
 
+// Con tarjeta, la API crea el pago en Stripe y devuelve urlPago: se lleva al usuario a esa página para pagar, y al
+// terminar Stripe lo devuelve al bote (?pago=ok o ?pago=cancelado, ver Bote.tsx).
+
 export const NuevaAportacion = ({
   grupoId,
   organizador,
@@ -45,14 +48,16 @@ export const NuevaAportacion = ({
     setGeneral(null)
     setApuntada(false)
     if (!validar()) return
-    const data = { importe: leerImporte(valores.importe), metodo: 'MANUAL' as const, comentario: escribirComentario(forma, valores.nota) }
+    const metodo = forma === 'Tarjeta' ? ('AUTOMATICO' as const) : ('MANUAL' as const)
+    const data = { importe: leerImporte(valores.importe), metodo, comentario: escribirComentario(forma, valores.nota) }
     const datos = JSON.stringify(data)
     if (intento.current?.datos !== datos) intento.current = { clave: crypto.randomUUID(), datos }
 
     crear.mutate(
       { id: grupoId, data, headers: { 'Idempotency-Key': intento.current.clave } },
       {
-        onSuccess: () => {
+        onSuccess: (aportacion) => {
+          if (aportacion.urlPago) return window.location.assign(aportacion.urlPago)
           intento.current = null
           reiniciar()
           setApuntada(true)
@@ -81,7 +86,7 @@ export const NuevaAportacion = ({
       <p className="mt-1.5 text-[0.9375rem] text-tinta-suave">
         {organizador === null
           ? 'Lo organizas tú: luego la confirmas.'
-          : `Paga a ${organizador || 'quien organiza'} por Bizum o en mano y márcala como pagada.`}
+          : `Paga a ${organizador || 'quien organiza'} por Bizum o en mano y márcala como pagada, o paga con tarjeta y se confirma sola.`}
       </p>
 
       <form onSubmit={enviar} noValidate className="mt-5 flex flex-col gap-4">
@@ -96,7 +101,7 @@ export const NuevaAportacion = ({
           />
           <fieldset>
             <legend className="mb-1.5 block text-[0.9375rem] font-semibold">Cómo pagas</legend>
-            <div className="grid h-13 grid-cols-2 gap-1 rounded-[10px] border-[1.5px] border-borde-campo bg-fondo p-1">
+            <div className="grid h-13 grid-cols-3 gap-1 rounded-[10px] border-[1.5px] border-borde-campo bg-fondo p-1">
               {FORMAS.map((f) => (
                 <label
                   key={f}
@@ -116,8 +121,13 @@ export const NuevaAportacion = ({
             Cuando la pagues, márcala como pagada en la lista de aportaciones.
           </Aviso>
         )}
-        <Boton type="submit" cargando={crear.isPending} textoCargando="Apuntando…" className="w-full sm:w-auto sm:self-start">
-          Apuntar aportación
+        <Boton
+          type="submit"
+          cargando={crear.isPending}
+          textoCargando={forma === 'Tarjeta' ? 'Abriendo el pago…' : 'Apuntando…'}
+          className="w-full sm:w-auto sm:self-start"
+        >
+          {forma === 'Tarjeta' ? 'Pagar con tarjeta' : 'Apuntar aportación'}
         </Boton>
         <Anuncio {...anuncio} />
       </form>

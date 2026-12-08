@@ -265,7 +265,7 @@ export const getPostGruposIdAportacionesUrl = (id: number,) => {
 }
 
 /**
- * Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. De momento solo se admite el método `MANUAL`, y la aportación empieza `PENDIENTE`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.
+ * Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. La aportación empieza `PENDIENTE`. Con `AUTOMATICO` (tarjeta) se crea además un pago en Stripe y la respuesta trae `urlPago`, a la que hay que redirigir; al pagar pasa sola a `CONFIRMADA`, y si caduca sin pagar (30 minutos), a `RECHAZADA`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.
  * @summary Crear una aportación
  */
 export const postGruposIdAportaciones = async (id: number,
@@ -320,7 +320,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostGruposIdAportacionesMutationVariables = {id: number;data: NonReadonly<AportacionDTO>;headers?: PostGruposIdAportacionesHeaders}
 
     /**
- * Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. De momento solo se admite el método `MANUAL`, y la aportación empieza `PENDIENTE`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.
+ * Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. La aportación empieza `PENDIENTE`. Con `AUTOMATICO` (tarjeta) se crea además un pago en Stripe y la respuesta trae `urlPago`, a la que hay que redirigir; al pagar pasa sola a `CONFIRMADA`, y si caduca sin pagar (30 minutos), a `RECHAZADA`. Si se repite la misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra.
  * @summary Crear una aportación
  */
 export const usePostGruposIdAportaciones = <TError = ErrorType<ProblemDetail>,
@@ -464,7 +464,7 @@ export const getPatchGruposIdAportacionesAportacionIdUrl = (id: number,
 }
 
 /**
- * Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar.
+ * Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar. Las de tarjeta (`AUTOMATICO`) no se cambian a mano: las confirma o rechaza Stripe.
  * @summary Cambiar el estado de una aportación
  */
 export const patchGruposIdAportacionesAportacionId = async (id: number,
@@ -519,7 +519,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PatchGruposIdAportacionesAportacionIdMutationVariables = {id: number;aportacionId: number;data: OperacionPatch[]}
 
     /**
- * Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar.
+ * Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son finales. Si el grupo está `COMPLETADO`, no se puede cambiar. Las de tarjeta (`AUTOMATICO`) no se cambian a mano: las confirma o rechaza Stripe.
  * @summary Cambiar el estado de una aportación
  */
 export const usePatchGruposIdAportacionesAportacionId = <TError = ErrorType<ProblemDetail>,
