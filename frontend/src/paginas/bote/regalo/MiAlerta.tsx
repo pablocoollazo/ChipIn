@@ -11,6 +11,7 @@ import { Anuncio } from '../../../componentes/Anuncio'
 import { Aviso } from '../../../componentes/Aviso'
 import { Boton } from '../../../componentes/Boton'
 import { Campo } from '../../../componentes/Campo'
+import { Confirmacion } from '../../../componentes/Confirmacion'
 import { euros, fechaCorta } from '../../../formato'
 import { useFormulario } from '../../../formularios/useFormulario'
 import { leerImporte, validarImporte } from '../../../formularios/validacion'
@@ -28,6 +29,7 @@ export const MiAlerta = ({ grupoId, alerta }: { grupoId: number; alerta?: Alerta
   const borrar = useDeleteGruposGrupoIdRegaloAlertasPrecioAlertaId()
   const refrescar = useRefrescarBote(grupoId)
   const [editando, setEditando] = useState(false)
+  const [quitando, setQuitando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [anuncio, setAnuncio] = useState({ texto: '', vez: 0 })
   const anunciar = (texto: string) => setAnuncio((a) => ({ texto, vez: a.vez + 1 }))
@@ -69,11 +71,15 @@ export const MiAlerta = ({ grupoId, alerta }: { grupoId: number; alerta?: Alerta
       { grupoId, alertaId: alerta.id },
       {
         onSuccess: () => {
+          setQuitando(false)
           reiniciar()
           anunciar('Alerta borrada.')
           refrescar()
         },
-        onError: fallo,
+        onError: (e) => {
+          setQuitando(false)
+          fallo(e)
+        },
       },
     )
   }
@@ -92,13 +98,23 @@ export const MiAlerta = ({ grupoId, alerta }: { grupoId: number; alerta?: Alerta
     </form>
   )
 
-  const enlaces = (
+  // Quitarla pide confirmación, como el resto de cosas que no se pueden deshacer
+  const enlaces = quitando ? (
+    <Confirmacion
+      pregunta="¿Quitar la alerta?"
+      textoSi="Sí, quitarla"
+      textoCargando="Quitando…"
+      cargando={borrar.isPending}
+      onNo={() => setQuitando(false)}
+      onSi={quitar}
+    />
+  ) : (
     <span className="flex gap-4">
       <button type="button" className={claseEnlaceSuave} onClick={() => setEditando(true)}>
         Cambiar
       </button>
-      <button type="button" className={claseEnlaceSuave} onClick={quitar} disabled={borrar.isPending}>
-        {borrar.isPending ? 'Quitando…' : 'Quitar'}
+      <button type="button" className={claseEnlaceSuave} onClick={() => setQuitando(true)}>
+        Quitar
       </button>
     </span>
   )

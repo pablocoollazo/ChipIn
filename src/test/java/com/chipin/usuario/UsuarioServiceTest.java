@@ -247,7 +247,7 @@ class UsuarioServiceTest {
     @Test
     void deleteDeUsuarioConAportacionesLanza409YNoBorraNada() throws Exception {
         AportacionDTO aportacion = new AportacionDTO(null, null, null, new BigDecimal("10.00"), MetodoPago.MANUAL,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         aportacionService.create(1L, aportacion, "test-jane", JANE);
 
         assertThrows(UsuarioConAportacionesException.class, () -> usuarioService.delete(JANE, JANE));

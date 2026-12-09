@@ -7,7 +7,7 @@
  */
 
 /**
- * Método empleado (Manual) para realizar el pago.
+ * Método de pago: MANUAL (Bizum o efectivo, lo confirma el creador) o AUTOMATICO (tarjeta con Stripe, se confirma sola al pagar).
  */
 export type AportacionDTOMetodo = typeof AportacionDTOMetodo[keyof typeof AportacionDTOMetodo];
 

@@ -1,6 +1,8 @@
 package com.chipin.aportacion;
 
 import com.chipin.auth.SinPermisoException;
+import com.chipin.pago.PagoNoDisponibleException;
+import com.chipin.pago.StripeService;
 import com.chipin.grupo.EstadoGrupo;
 import com.chipin.grupo.Grupo;
 import com.chipin.grupo.GrupoNoAbiertoException;
@@ -42,29 +44,28 @@ public class AportacionService {
     private final GrupoService grupoService;
     private final UsuarioRepository usuarioRepository;
     private final JsonMapper jsonMapper;
+    private final StripeService stripeService;
 
     @Autowired
     public AportacionService(AportacionRepository aportacionRepository,
                              GrupoService grupoService,
                              UsuarioRepository usuarioRepository,
-                             JsonMapper jsonMapper) {
+                             JsonMapper jsonMapper,
+                             StripeService stripeService) {
         this.aportacionRepository = aportacionRepository;
         this.grupoService = grupoService;
         this.usuarioRepository = usuarioRepository;
         this.jsonMapper = jsonMapper;
+        this.stripeService = stripeService;
     }
 
-    // Crear una aportación, que de momento solo podrá ser manual
+    // Crear una aportación. Si es con tarjeta (AUTOMATICO), se crea también su página de pago en Stripe
     @Transactional(rollbackFor = Exception.class)
     public ResultadoCrear create(Long grupoId, AportacionDTO dto, String claveIdempotencia, Long usuarioActual)
-            throws GrupoNoEncontradoException, SinPermisoException, MetodoPagoNoSoportadoException,
-            ClaveIdempotenciaEnUsoException, GrupoNoAbiertoException, UsuarioNoEncontradoException {
+            throws GrupoNoEncontradoException, SinPermisoException, ClaveIdempotenciaEnUsoException,
+            GrupoNoAbiertoException, UsuarioNoEncontradoException, PagoNoDisponibleException {
         // 404 si el grupo no existe, 403 si no es miembro qn hace la petición
         Grupo grupo = grupoService.buscarComoMiembro(grupoId, usuarioActual);
-
-        if(dto.metodo() != MetodoPago.MANUAL) {
-            throw new MetodoPagoNoSoportadoException(dto.metodo());
-        }
 
         // Buscamos si existe una aportación con la misma clave de idempotencia para que no se duplique
         Optional<Aportacion> existente = aportacionRepository.findByClaveIdempotencia(claveIdempotencia);
@@ -94,7 +95,14 @@ public class AportacionService {
         aportacion.setMetodo(dto.metodo());
         aportacion.setComentario(dto.comentario());
         aportacion.setClaveIdempotencia(claveIdempotencia);
-        return new ResultadoCrear(AportacionDTO.from(aportacionRepository.save(aportacion)), true);
+        Aportacion guardada = aportacionRepository.save(aportacion);
+
+        // Con tarjeta se crea también su página de pago en Stripe. Si Stripe falla, el rollback deshace la aportación
+        String urlPago = null;
+        if(guardada.getMetodo() == MetodoPago.AUTOMATICO) {
+            urlPago = stripeService.crearPago(guardada);
+        }
+        return new ResultadoCrear(AportacionDTO.from(guardada, urlPago), true);
     }
 
     // Aportaciones de un grupo, paginadas. Las pueden ver todos sus miembros
@@ -122,7 +130,8 @@ public class AportacionService {
     @Transactional(rollbackFor = Exception.class)
     public AportacionDTO patch(Long grupoId, Long aportacionId, List<OperacionPatch> operaciones, Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException, AportacionNoEncontradaException,
-            PatchInvalidoException, GrupoCompletadoException, TransicionAportacionNoValidaException {
+            PatchInvalidoException, GrupoCompletadoException, TransicionAportacionNoValidaException,
+            AportacionConTarjetaException {
         // Comprobamos que sea miembro del grupo y buscamos la aportación concreta en el grupo
         Grupo grupo = grupoService.buscarComoMiembro(grupoId, usuarioActual);
         Aportacion aportacion = aportacionRepository.findByIdAndGrupoId(aportacionId, grupoId)
@@ -157,6 +166,11 @@ public class AportacionService {
         EstadoAportacion estadoActual = aportacion.getEstado();
         if(nuevoEstado == estadoActual) {
             return AportacionDTO.from(aportacion);
+        }
+
+        // Las de tarjeta no se marcan ni se confirman a mano: su estado solo lo cambia el webhook de Stripe
+        if(aportacion.getMetodo() == MetodoPago.AUTOMATICO) {
+            throw new AportacionConTarjetaException(aportacionId);
         }
 
         // Comprobamos que si se marca como pagada, solo fuese quien la aporta

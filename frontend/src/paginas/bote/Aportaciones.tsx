@@ -8,7 +8,7 @@ import { Aviso } from '../../componentes/Aviso'
 import { Boton } from '../../componentes/Boton'
 import { Confirmacion } from '../../componentes/Confirmacion'
 import { euros, fechaCorta } from '../../formato'
-import { ESTADOS_APORTACION, leerComentario } from './aportacion'
+import { esperandoTarjeta, ESTADOS_APORTACION, leerComentario } from './aportacion'
 import { tipoError, useRefrescarBote } from './useBote'
 
 // Las aportaciones del bote. Quien aporta marca la suya como pagada (PENDIENTE → MARCADA_PAGADA); quien
@@ -26,11 +26,12 @@ type Props = {
   formulario?: ReactNode
 }
 
-const EstadoAportacion = ({ estado = 'PENDIENTE' }: { estado?: AportacionDTOEstado }) => (
+// Con tarjeta y sin pagar todavía dice "Esperando el pago": no hay nada que hacer a mano, Stripe la confirma sola
+const EstadoAportacion = ({ estado = 'PENDIENTE', tarjeta = false }: { estado?: AportacionDTOEstado; tarjeta?: boolean }) => (
   <span
     className={`inline-flex h-7 items-center rounded-full px-3 text-[0.875rem] leading-none font-semibold whitespace-nowrap ${ESTADOS_APORTACION[estado].clase}`}
   >
-    {ESTADOS_APORTACION[estado].texto}
+    {tarjeta ? 'Esperando el pago' : ESTADOS_APORTACION[estado].texto}
   </span>
 )
 
@@ -230,7 +231,7 @@ export const Aportaciones = (props: Props) => {
   const [confirmandoTodas, setConfirmandoTodas] = useState(false)
 
   const porConfirmar = aportaciones.filter((a) => a.estado === 'MARCADA_PAGADA')
-  const mias = aportaciones.filter((a) => a.usuarioId === usuarioId && a.estado === 'PENDIENTE')
+  const mias = aportaciones.filter((a) => a.usuarioId === usuarioId && a.estado === 'PENDIENTE' && !esperandoTarjeta(a))
   const quien = (a: AportacionDTO) => (a.usuarioId === usuarioId ? 'Tú' : nombres.get(a.usuarioId) || 'Alguien que ya no está')
 
   const celdas = (a: AportacionDTO, acciones: boolean): ReactNode[] => {
@@ -242,7 +243,7 @@ export const Aportaciones = (props: Props) => {
         {forma === 'Efectivo' ? 'En mano' : (forma ?? '')}
         {nota && <span className="block truncate text-tinta-suave" title={nota}>{nota}</span>}
       </span>,
-      <EstadoAportacion key="estado" estado={a.estado} />,
+      <EstadoAportacion key="estado" estado={a.estado} tarjeta={esperandoTarjeta(a)} />,
       <span key="fecha" className="text-[0.9375rem] whitespace-nowrap text-tinta-suave">{fecha(a.fechaMarcadoPagado ?? a.fechaCreacion)}</span>,
       ...(acciones ? [<Acciones key="acciones" enTabla a={a} props={props} cambio={cambio} rechazando={rechazando} setRechazando={setRechazando} />] : []),
     ]
@@ -259,7 +260,7 @@ export const Aportaciones = (props: Props) => {
               <span className="cifra shrink-0 text-[1.125rem] font-bold">{euros(a.importe)}</span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-tinta-suave">
-              <EstadoAportacion estado={a.estado} />
+              <EstadoAportacion estado={a.estado} tarjeta={esperandoTarjeta(a)} />
               {forma && <span>{forma === 'Efectivo' ? 'En mano' : forma}</span>}
               <span>{fecha(a.fechaMarcadoPagado ?? a.fechaCreacion)}</span>
             </div>

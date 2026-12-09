@@ -4,6 +4,7 @@ import com.chipin.auth.SinPermisoException;
 import com.chipin.auth.UsuarioActual;
 import com.chipin.grupo.GrupoNoAbiertoException;
 import com.chipin.grupo.GrupoNoEncontradoException;
+import com.chipin.pago.PagoNoDisponibleException;
 import com.chipin.paginacion.OrdenacionNoValidaException;
 import com.chipin.paginacion.Paginacion;
 import com.chipin.patch.OperacionPatch;
@@ -55,9 +56,11 @@ public class AportacionController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
             summary = "Crear una aportación",
-            description = "Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. De momento " +
-                    "solo se admite el método `MANUAL`, y la aportación empieza `PENDIENTE`. Si se repite la " +
-                    "misma `Idempotency-Key`, devuelve la aportación que ya existía en vez de crear otra."
+            description = "Quien hace la petición aporta al grupo, que tiene que estar `ABIERTO`. La aportación " +
+                    "empieza `PENDIENTE`. Con `AUTOMATICO` (tarjeta) se crea además un pago en Stripe y la " +
+                    "respuesta trae `urlPago`, a la que hay que redirigir; al pagar pasa sola a `CONFIRMADA`, y " +
+                    "si caduca sin pagar (30 minutos), a `RECHAZADA`. Si se repite la misma `Idempotency-Key`, " +
+                    "devuelve la aportación que ya existía en vez de crear otra."
     )
     @ApiResponses(
             value = {
@@ -78,7 +81,7 @@ public class AportacionController {
                                     schema = @Schema(implementation = AportacionDTO.class))),
                     @ApiResponse(
                             responseCode = "400",
-                            description = "Datos inválidos, falta la Idempotency-Key o el método es AUTOMATICO",
+                            description = "Datos inválidos o falta la Idempotency-Key",
                             content =
                             @Content(
                                     mediaType = "application/problem+json",
@@ -110,6 +113,13 @@ public class AportacionController {
                             content =
                             @Content(
                                     mediaType = "application/problem+json",
+                                    schema = @Schema(implementation = ProblemDetail.class))),
+                    @ApiResponse(
+                            responseCode = "503",
+                            description = "Pago con tarjeta no disponible: Stripe no está configurado o no responde",
+                            content =
+                            @Content(
+                                    mediaType = "application/problem+json",
                                     schema = @Schema(implementation = ProblemDetail.class)))
             }
     )
@@ -122,7 +132,7 @@ public class AportacionController {
                                                 String claveIdempotencia,
                                                 @RequestBody @Valid AportacionDTO aportacion,
                                                 @UsuarioActual Long usuarioActual)
-            throws GrupoNoEncontradoException, SinPermisoException, MetodoPagoNoSoportadoException,
+            throws GrupoNoEncontradoException, SinPermisoException, PagoNoDisponibleException,
             ClaveIdempotenciaEnUsoException, GrupoNoAbiertoException, UsuarioNoEncontradoException {
 
         // Creamos el record de la aportación o, si es un reintento con la misma clave, recuperamos la existente
@@ -248,7 +258,8 @@ public class AportacionController {
             summary = "Cambiar el estado de una aportación",
             description = "Operaciones JSON Patch sobre `/estado`. `PENDIENTE` → `MARCADA_PAGADA` lo hace " +
                     "quien aporta; después, el creador del grupo la pasa a `CONFIRMADA` o `RECHAZADA`, que son " +
-                    "finales. Si el grupo está `COMPLETADO`, no se puede cambiar."
+                    "finales. Si el grupo está `COMPLETADO`, no se puede cambiar. Las de tarjeta (`AUTOMATICO`) " +
+                    "no se cambian a mano: las confirma o rechaza Stripe."
     )
     @ApiResponses(
             value = {
@@ -289,7 +300,7 @@ public class AportacionController {
                                     schema = @Schema(implementation = ProblemDetail.class))),
                     @ApiResponse(
                             responseCode = "409",
-                            description = "Transición de estado no válida, o grupo completado",
+                            description = "Transición de estado no válida, grupo completado o aportación con tarjeta",
                             content =
                             @Content(
                                     mediaType = "application/problem+json",
@@ -301,7 +312,8 @@ public class AportacionController {
                                                @RequestBody List<OperacionPatch> operaciones,
                                                @UsuarioActual Long usuarioActual)
             throws GrupoNoEncontradoException, SinPermisoException, AportacionNoEncontradaException,
-            PatchInvalidoException, GrupoCompletadoException, TransicionAportacionNoValidaException {
+            PatchInvalidoException, GrupoCompletadoException, TransicionAportacionNoValidaException,
+            AportacionConTarjetaException {
         return ResponseEntity.ok(aportacionService.patch(grupoId, aportacionId, operaciones, usuarioActual));
     }
 }

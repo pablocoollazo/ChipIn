@@ -32,11 +32,11 @@ public class AportacionErrorHandler {
                 ex.getMessage(), "aportacion-no-encontrada")).build();
     }
 
-    @ExceptionHandler(MetodoPagoNoSoportadoException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handle(MetodoPagoNoSoportadoException ex) {
-        return ErrorResponse.builder(ex, problema(HttpStatus.BAD_REQUEST, "Método de pago no disponible",
-                ex.getMessage(), "metodo-pago-no-soportado")).build();
+    @ExceptionHandler(AportacionConTarjetaException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handle(AportacionConTarjetaException ex) {
+        return ErrorResponse.builder(ex, problema(HttpStatus.CONFLICT, "Aportación con tarjeta",
+                ex.getMessage(), "aportacion-con-tarjeta")).build();
     }
 
     @ExceptionHandler(ClaveIdempotenciaEnUsoException.class)

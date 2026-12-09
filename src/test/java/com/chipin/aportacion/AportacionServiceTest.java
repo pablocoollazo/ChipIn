@@ -10,6 +10,8 @@ import com.chipin.grupo.GrupoRepository;
 import com.chipin.grupo.GrupoService;
 import com.chipin.patch.OperacionPatch;
 import com.chipin.patch.PatchInvalidoException;
+import com.chipin.pago.PagoNoDisponibleException;
+import com.chipin.pago.StripeService;
 import com.chipin.patch.TipoOperacionPatch;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.node.StringNode;
 
@@ -25,6 +28,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests de integración contra el Postgres local (docker compose up -d).
@@ -42,6 +49,10 @@ class AportacionServiceTest {
     private static final Long ALICE = 3L;
     private static final Long INEXISTENTE = 999L;
 
+    // Stripe simulado: los tests no llaman a la pasarela de verdad
+    @MockitoBean
+    private StripeService stripeService;
+
     @Autowired
     private AportacionService aportacionService;
 
@@ -55,7 +66,7 @@ class AportacionServiceTest {
     private GrupoRepository grupoRepository;
 
     private static AportacionDTO datos(String importe, MetodoPago metodo) {
-        return new AportacionDTO(null, null, null, new BigDecimal(importe), metodo, "Mi parte", null, null, null, null);
+        return new AportacionDTO(null, null, null, new BigDecimal(importe), metodo, "Mi parte", null, null, null, null, null);
     }
 
     private static AportacionDTO manual(String importe) {
@@ -155,10 +166,31 @@ class AportacionServiceTest {
     }
 
     @Test
-    void createAutomaticoLanza400() {
-        assertThrows(MetodoPagoNoSoportadoException.class,
+    void createAutomaticoCreaElPagoEnStripeYDevuelveSuUrl() throws Exception {
+        when(stripeService.crearPago(any())).thenReturn("https://stripe.test/cs_test_1");
+
+        AportacionService.ResultadoCrear resultado =
+                aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE);
+
+        assertTrue(resultado.creada());
+        assertEquals(EstadoAportacion.PENDIENTE, resultado.aportacionDTO().estado());
+        assertEquals("https://stripe.test/cs_test_1", resultado.aportacionDTO().urlPago());
+    }
+
+    @Test
+    void createAutomaticoSinStripeLanza503() throws Exception {
+        when(stripeService.crearPago(any())).thenThrow(new PagoNoDisponibleException("Sin clave"));
+
+        assertThrows(PagoNoDisponibleException.class,
                 () -> aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE));
-        assertTrue(aportacionRepository.findByClaveIdempotencia("test-1").isEmpty());
+    }
+
+    @Test
+    void createManualNoUsaStripeNiDevuelveUrl() throws Exception {
+        AportacionDTO creada = aportacionService.create(GRUPO, manual("10.00"), "test-1", JANE).aportacionDTO();
+
+        assertNull(creada.urlPago());
+        verify(stripeService, never()).crearPago(any());
     }
 
     @Test
@@ -312,6 +344,19 @@ class AportacionServiceTest {
                     () -> aportacionService.patch(GRUPO, id, estado(nuevo), JANE), nuevo);
         }
         assertEquals(EstadoAportacion.MARCADA_PAGADA, aportacion(id).getEstado());
+    }
+
+    @Test
+    void patchDeUnaAportacionConTarjetaLanza409() throws Exception {
+        when(stripeService.crearPago(any())).thenReturn("https://stripe.test/cs_test_1");
+        Long id = aportacionService.create(GRUPO, datos("10.00", MetodoPago.AUTOMATICO), "test-1", JANE)
+                .aportacionDTO().id();
+
+        assertThrows(AportacionConTarjetaException.class,
+                () -> aportacionService.patch(GRUPO, id, estado("MARCADA_PAGADA"), JANE));
+        assertThrows(AportacionConTarjetaException.class,
+                () -> aportacionService.patch(GRUPO, id, estado("CONFIRMADA"), JOHN));
+        assertEquals(EstadoAportacion.PENDIENTE, aportacion(id).getEstado());
     }
 
     @Test

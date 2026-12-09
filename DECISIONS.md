@@ -99,14 +99,29 @@ Usuario ──< MiembroGrupo >── Grupo ──(1:1 opcional)── Regalo ─
 - **HistorialPrecio** + **AlertaPrecio**: seguimiento de precio del `Regalo`, con aviso configurable por umbral. `AlertaPrecio` guarda `precio_umbral`, si está `activa` y `fecha_disparo`; como máximo una alerta por usuario y regalo.
 - **Aportacion**: núcleo transaccional, con estado dual según método de pago:
   - Manual (Bizum/efectivo): `PENDIENTE → MARCADA_PAGADA → CONFIRMADA/RECHAZADA` (autoreporte del pagador + confirmación del organizador).
-  - Automático (Stripe, modo test): `PENDIENTE → PROCESANDO → COMPLETADA/FALLIDA/REEMBOLSADA` (confirmación vía webhook). **Opcional**: solo si da tiempo en la fase 4; el flujo manual es el obligatorio.
+  - Automático (tarjeta con Stripe Checkout, modo test): reutiliza los mismos estados, `PENDIENTE → CONFIRMADA/RECHAZADA`, pero no los cambia nadie a mano, sino el aviso (webhook) de Stripe. Ver [Pago con tarjeta (Stripe)](#pago-con-tarjeta-stripe).
   - `clave_idempotencia` (única): guarda el header `Idempotency-Key` del `POST`. Si el cliente reintenta con la misma clave, se devuelve la aportación existente en vez de crear otra.
-  - El bote de un grupo es la suma de `importe` de sus aportaciones en estado `CONFIRMADA` (y `COMPLETADA` si se hace Stripe; ese estado aún no existe en `EstadoAportacion`). No se guarda como columna.
-- **EventoPago**: log de webhooks de Stripe con `id_evento_externo` único, para no procesar el mismo pago dos veces (idempotencia). Solo se implementa si se hace Stripe (opcional).
+  - El bote de un grupo es la suma de `importe` de sus aportaciones en estado `CONFIRMADA` (también las de tarjeta, que pasan a `CONFIRMADA` al pagarse). No se guarda como columna.
+- **EventoPago**: avisos (webhooks) de Stripe ya procesados, con `id_evento_externo` único, para no procesar el mismo aviso dos veces (idempotencia).
 
 ### Por qué no Stripe Connect
 
 El caso de uso real implica que organizadores distintos (en grupos distintos) deberían cobrar cada uno a su propia cuenta — eso es exactamente lo que resuelve Stripe Connect, pero implementarlo (onboarding, verificación de identidad por usuario) es desproporcionado para 4,5 créditos. Se documenta como limitación conocida / trabajo futuro; en su lugar, Stripe se implementa en modo test contra una única cuenta como demostración técnica (opcional, si da tiempo), y el flujo manual (Bizum/efectivo) es la vía real de uso.
+
+### Pago con tarjeta (Stripe)
+
+Alcance: solo el pago del miembro al bote, con Stripe Checkout en modo test (tarjeta de prueba `4242 4242 4242 4242`). Sin reembolsos (se harían desde el panel de Stripe, fuera de la app) ni Stripe Connect (ver arriba).
+
+1. **Pagar**: `POST /grupos/{id}/aportaciones` con `metodo: AUTOMATICO` crea la aportación en `PENDIENTE` y una página de pago en Stripe (*Checkout Session*). Su id se guarda en `referenciaExterna` y la respuesta trae `urlPago`, a la que el frontend redirige. La página caduca a los 30 minutos.
+2. **Aviso de Stripe (webhook)**: el pago se hace en Stripe, así que el backend no se entera directamente: Stripe avisa con un `POST /webhooks/stripe`. Pagado (`checkout.session.completed` con `payment_status: paid`) → `CONFIRMADA`; caducado (`checkout.session.expired`) → `RECHAZADA`. El resto de avisos se ignoran.
+   - Es público (Stripe no tiene token), pero solo se acepta con una firma `Stripe-Signature` válida, calculada con el secreto compartido `whsec_…`; si no, `400`.
+   - Es idempotente: Stripe puede repetir un aviso, así que cada aviso procesado se guarda en `EventoPago` y solo se cambian aportaciones en `PENDIENTE`. Un aviso repetido no hace nada y se responde `204` igualmente.
+   - La aportación se busca por `referenciaExterna` y no por su id, porque los ids se reinician al recargar la base de datos.
+3. **Las de tarjeta no se cambian a mano**: un `PATCH` sobre una aportación `AUTOMATICO` → `409`.
+
+- Todo lo de Stripe está en `pago/StripeService` (`crearPago` y `procesarAviso`); `AportacionService` solo lo llama al crear una aportación con tarjeta. En los tests de aportación se simula con `@MockitoBean`, y el webhook se prueba de punta a punta con avisos firmados con un secreto de prueba (`WebhookStripeIntegracionTest`), sin red.
+- Configuración: `STRIPE_SECRET_KEY` (`sk_test_…`) y `STRIPE_WEBHOOK_SECRET` (`whsec_…`) en el `.env`, que no se sube al repo. Sin ellas la app arranca, pero el pago con tarjeta da `503`.
+- En local, Stripe no puede llamar a `localhost`: `stripe listen --events checkout.session.completed,checkout.session.expired --forward-to localhost:8080/webhooks/stripe` recibe los avisos y los reenvía al backend (y da el `whsec_…`).
 
 ### Reglas de grupos
 
@@ -138,7 +153,7 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
 - **Visibilidad**: todos los miembros ven todas las aportaciones del grupo; cualquier otro usuario, `403`. Orden `404` (grupo) → `403` → `404` (aportación). Una aportación de otro grupo da `404` aunque exista (`findByIdAndGrupoId`).
 - **Listado**: paginado con `page`, `size` y `sort` (por defecto `-fechaCreacion`, las más recientes primero), igual que mis grupos.
 - **Crear** (`POST`): quien aporta es el usuario del token, y la aportación empieza en `PENDIENTE`.
-  - Solo `MANUAL`; `AUTOMATICO` → `400` hasta que exista el flujo de Stripe.
+  - `MANUAL` (Bizum o efectivo) o `AUTOMATICO` (tarjeta con Stripe). Con `AUTOMATICO` la respuesta trae `urlPago`; si Stripe no está configurado o no responde → `503` y no se crea nada.
   - `importe` positivo (como mucho 8 enteros y 2 decimales). No tiene que coincidir con la cuota asignada, y un miembro puede aportar varias veces.
   - Solo con el grupo `ABIERTO`; si no, `409`.
   - Orden `404` → `403` → `400` → clave de idempotencia → `409` (grupo no abierto).
@@ -152,7 +167,8 @@ El caso de uso real implica que organizadores distintos (en grupos distintos) de
   - Transiciones: `PENDIENTE` → `MARCADA_PAGADA` → `CONFIRMADA` o `RECHAZADA`, que son finales. Cualquier otra → `409`. Dejar el mismo estado no es una transición (`200` sin cambios). Las reglas están en `EstadoAportacion.puedePasarA`.
   - Con el grupo `CERRADO` sí se puede: cerrar solo impide aportaciones nuevas, y las que había se terminan de gestionar. Con el grupo `COMPLETADO` → `409`. Como un grupo solo se completa con todas sus aportaciones resueltas, este `409` es una salvaguarda (la transición ya sería inválida), pero da un mensaje más claro.
   - `fechaMarcadoPagado` se pone al marcarla como pagada, y `fechaConfirmacion` solo al confirmarla (una rechazada no la tiene).
-  - Orden `404` (grupo) → `403` (no miembro) → `404` (aportación) → `400` → `403` (rol) → `409`.
+  - Las de tarjeta (`AUTOMATICO`) no se cambian con `PATCH` → `409`: las confirma o rechaza el aviso de Stripe.
+  - Orden `404` (grupo) → `403` (no miembro) → `404` (aportación) → `400` → `409` (con tarjeta) → `403` (rol) → `409`.
 - **Dependencias**: `AportacionService` usa `GrupoService.buscarComoMiembro` (que el grupo exista y el usuario sea miembro) en vez de repetir esas comprobaciones. En sentido contrario solo se usa `AportacionRepository`: desde `GrupoService` (total recaudado y `409` al salir) y desde `UsuarioService` (`409` al borrar).
 - **Datos de prueba**: `aportaciones.sql` crea 4 aportaciones de John en el grupo 1, una por estado (total recaudado: 30 €). Ninguna es de Jane ni de Alice, porque los tests y `usuarios.http` las sacan del grupo o las borran, y una aportación lo impediría.
 
@@ -241,7 +257,7 @@ Repartido según quién conoce mejor el código del que depende cada rama, y equ
 
 | Rama | Responsable | Contenido | Ampliación (fase 4) |
 |---|---|---|---|
-| `feature/aportacion` | Pablo Mouriño (`Pablomou6`) | `Aportacion`, `MetodoPago`, `EstadoAportacion`; `POST /grupos/{id}/aportaciones` con `Idempotency-Key`; flujo manual por `PATCH` con transiciones validadas; total del bote calculado | Opcional, si da tiempo: Stripe Checkout en modo test, webhooks y `EventoPago` |
+| `feature/aportacion` | Pablo Mouriño (`Pablomou6`) | `Aportacion`, `MetodoPago`, `EstadoAportacion`; `POST /grupos/{id}/aportaciones` con `Idempotency-Key`; flujo manual por `PATCH` con transiciones validadas; total del bote calculado | ✅ Stripe Checkout en modo test, webhook y `EventoPago` (rama `feature/stripe`) |
 | `feature/regalo` ✅ | Pablo Collazo (`pablocoollazo`) | `Regalo` (`PUT/GET/DELETE /grupos/{id}/regalo`), `HistorialPrecio` (`GET .../regalo/historial-precios`), `AlertaPrecio` (CRUD, una por usuario y regalo). Ver [Reglas del regalo](#reglas-del-regalo) | Scheduler que actualiza precios y dispara alertas |
 
 El autor de grupo hace aportación porque esta depende de `Grupo`/`MiembroGrupo` (pertenencia, estado `ABIERTO`, creador como confirmador). Regalo solo necesita que el grupo exista.
@@ -281,5 +297,5 @@ Cada rama incluye su fichero `.http` y tests de integración de su servicio.
 | 1. Núcleo | `Usuario`, `Grupo`, `EstadoGrupo`, `MiembroGrupo` | ✅ Hecho (PRs #2–#6; flecos en #11, #12 y #15) |
 | 2. Regalo + Aportación | En paralelo, 2 ramas (ver reparto) | ✅ Hecho: `feature/regalo` (con `RegaloServiceTest` y `AlertaPrecioServiceTest`) y `feature/aportacion` (con `AportacionServiceTest`, ver [Reglas de aportaciones](#reglas-de-aportaciones)); refresh token y logout (#16) |
 | 3. Testing y pulido | Tests unitarios e integración; documentación de la API con Swagger/OpenAPI | ✅ Hecho: Swagger (#17, #18, #21) y tests de autenticación de extremo a extremo con MockMvc (`AutenticacionIntegracionTest`: login, 401 sin token / token inválido, caducado, de otra clave o de usuario borrado, 403 frente a 401, refresh y logout) |
-| 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | 🔄 Scheduler hecho (`feature/scheduler-precios`, ver [Scheduler de precios](#scheduler-de-precios)); Stripe opcional, pendiente |
+| 4. Ampliación | Scheduler de precios; Stripe Checkout test (opcional, si da tiempo) | ✅ Scheduler hecho (`feature/scheduler-precios`, ver [Scheduler de precios](#scheduler-de-precios)) y pago con tarjeta con Stripe (`feature/stripe`, ver [Pago con tarjeta (Stripe)](#pago-con-tarjeta-stripe)) |
 | 5. Frontend | React, con ayuda de herramientas de IA (ver Arquitectura); requiere CORS en el backend | 🔲 Pendiente |

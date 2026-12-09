@@ -7,6 +7,8 @@ export type Tokens = { access: string; refresh: string }
 
 const CLAVE = 'chipin.sesion'
 const oyentes = new Set<() => void>()
+// Si la última sesión la cerró el usuario (logout) y no se perdió sola (caducada): ver RequiereSesion
+let cerradaAPeticion = false
 
 const leer = (): Tokens | null => {
   try {
@@ -44,17 +46,24 @@ export const sesion = {
 
   guardar(tokens: Tokens) {
     actual = tokens
+    cerradaAPeticion = false
     localStorage.setItem(CLAVE, JSON.stringify(tokens))
     avisar()
   },
 
-  /** Olvida los tokens en este navegador. Para revocar el refresh token en el servidor, usar `useCerrarSesion`. */
-  cerrar() {
+  /**
+   * Olvida los tokens en este navegador. Para revocar el refresh token en el servidor, usar `useCerrarSesion`.
+   * `aPeticion`: la cierra el usuario (logout), no se ha perdido sola.
+   */
+  cerrar(aPeticion = false) {
     if (!actual) return
     actual = null
+    cerradaAPeticion = aPeticion
     localStorage.removeItem(CLAVE)
     avisar()
   },
+
+  cerradaAPeticion: () => cerradaAPeticion,
 
   suscribir(oyente: () => void) {
     oyentes.add(oyente)

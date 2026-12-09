@@ -2,5 +2,5 @@ package com.chipin.aportacion;
 
 public enum MetodoPago {
     MANUAL,
-    AUTOMATICO // De momento no se usa, ya que es opcional (fase 4)
+    AUTOMATICO // Tarjeta con Stripe: se confirma sola cuando Stripe avisa del pago
 }

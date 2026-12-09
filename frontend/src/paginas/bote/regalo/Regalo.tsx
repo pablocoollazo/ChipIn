@@ -9,6 +9,7 @@ import {
   useGetGruposGrupoIdRegalo,
   useGetGruposGrupoIdRegaloHistorialPrecios,
 } from '../../../api/generated/endpoints/regalo/regalo'
+import { usePatchGruposId } from '../../../api/generated/endpoints/grupos/grupos'
 import type { GrupoDTO } from '../../../api/generated/model'
 import { Aviso } from '../../../componentes/Aviso'
 import { Boton } from '../../../componentes/Boton'
@@ -38,6 +39,7 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
   const historial = useGetGruposGrupoIdRegaloHistorialPrecios(grupoId, { query: { enabled: hay } })
   const alertas = useGetGruposGrupoIdRegaloAlertasPrecio(grupoId, { query: { enabled: hay } })
   const quitar = useDeleteGruposGrupoIdRegalo()
+  const cambiarMeta = usePatchGruposId()
   const refrescar = useRefrescarBote(grupoId)
   const [editando, setEditando] = useState(false)
   const [quitando, setQuitando] = useState(false)
@@ -172,6 +174,26 @@ export const Regalo = ({ bote, soyOrganizador }: { bote: GrupoDTO; soyOrganizado
                   </span>
                 )}
               </p>
+              {/* Si se puso una meta al crear el bote, manda ella y no el precio del regalo. Quien organiza puede
+                  quitarla (PATCH remove /importeObjetivo) y entonces la meta pasa a ser el precio del regalo */}
+              {soyOrganizador && !completado && bote.importeObjetivo != null && bote.importeObjetivo !== r.precioActual && (
+                <p className="mt-3 text-[0.9375rem] text-tinta-suave">
+                  La meta del bote es <span className="cifra">{euros(bote.importeObjetivo)}</span>, no el precio del regalo.{' '}
+                  <button
+                    type="button"
+                    className={claseEnlaceSuave}
+                    disabled={cambiarMeta.isPending}
+                    onClick={() =>
+                      cambiarMeta.mutate(
+                        { id: grupoId, data: [{ op: 'remove', path: '/importeObjetivo' }] },
+                        { onSuccess: () => refrescar(), onError: (e) => setError(mensajeGeneral(e)) },
+                      )
+                    }
+                  >
+                    {cambiarMeta.isPending ? 'Cambiando…' : 'Usar el precio del regalo'}
+                  </button>
+                </p>
+              )}
             </>
           ) : (
             <p className="mt-4 text-tinta-suave">Aún sin precio: lo miramos cada mañana.</p>

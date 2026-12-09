@@ -3,11 +3,11 @@ import type { AportacionDTO, AportacionDTOEstado, MiembroDTO } from '../../api/g
 // Utilidades de las aportaciones del detalle del bote.
 
 /**
- * Cómo se paga. La API solo distingue MANUAL de AUTOMATICO (Stripe, fuera de la UI), así que la forma de pago
- * manual va al principio del comentario: "Bizum" o "Bizum · nota". Un comentario con otro formato (los datos de
- * prueba, por ejemplo) se enseña entero como nota.
+ * Cómo se paga. La API solo distingue MANUAL (Bizum o efectivo) de AUTOMATICO (tarjeta con Stripe), así que la
+ * forma de pago va al principio del comentario: "Bizum" o "Bizum · nota". Un comentario con otro formato (los datos
+ * de prueba, por ejemplo) se enseña entero como nota.
  */
-export const FORMAS = ['Bizum', 'Efectivo'] as const
+export const FORMAS = ['Bizum', 'Efectivo', 'Tarjeta'] as const
 export type Forma = (typeof FORMAS)[number]
 
 const SEPARADOR = ' · '
@@ -17,7 +17,7 @@ export const MAXIMO_NOTA = 255 - 'Efectivo'.length - SEPARADOR.length
 export const escribirComentario = (forma: Forma, nota: string) => (nota.trim() ? `${forma}${SEPARADOR}${nota.trim()}` : forma)
 
 export const leerComentario = (comentario?: string): { forma?: Forma; nota?: string } => {
-  const m = comentario?.match(/^(Bizum|Efectivo)(?: · ([\s\S]*))?$/)
+  const m = comentario?.match(/^(Bizum|Efectivo|Tarjeta)(?: · ([\s\S]*))?$/)
   return m ? { forma: m[1] as Forma, nota: m[2] } : { nota: comentario || undefined }
 }
 
@@ -36,6 +36,9 @@ export const iniciales = (nombre?: string) => {
 
 export const nombresPorId = (miembros: MiembroDTO[] = []) =>
   new Map(miembros.map((m) => [m.usuarioId, m.nombre ?? '']))
+
+/** Con tarjeta y sin pagar todavía: no se marca ni se confirma a mano, la confirma Stripe al pagarse. */
+export const esperandoTarjeta = (a: AportacionDTO) => a.metodo === 'AUTOMATICO' && a.estado === 'PENDIENTE'
 
 export const sinResolver = (a: AportacionDTO) => a.estado === 'PENDIENTE' || a.estado === 'MARCADA_PAGADA'
 
